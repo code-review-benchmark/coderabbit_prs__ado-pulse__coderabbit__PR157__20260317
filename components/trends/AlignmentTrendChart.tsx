@@ -10,17 +10,17 @@ import {
   Tooltip,
   ReferenceLine,
 } from "recharts";
-import type { WeeklyPRTrend, DailyPRTrend } from "@/lib/trends";
+import type { BasePRTrend, DailyPRTrend, WeeklyPRTrend } from "@/lib/trends";
 
 interface AlignmentTrendChartProps {
-  data: DailyPRTrend[] | WeeklyPRTrend[];
+  data: BasePRTrend[];
 }
 
 function CustomDot(props: Record<string, unknown>) {
   const { cx, cy, payload } = props as {
     cx: number;
     cy: number;
-    payload: DailyPRTrend | WeeklyPRTrend;
+    payload: BasePRTrend;
   };
   const score = payload.alignmentScore;
   if (score === null) return null;

@@ -19,6 +19,10 @@
   --color-pulse-amber-bg: #fffbeb;
   --color-pulse-red: #dc2626;
   --color-pulse-red-bg: #fef2f2;
+  --color-pulse-teal: #0d9488;
+  --color-pulse-teal-bg: #f0fdfa;
+  --color-pulse-neutral: #6b7280;
+  --color-pulse-neutral-bg: #f3f4f6;
   --font-sans: var(--font-inter);
   --font-mono: var(--font-dm-mono);
   --animate-fade-up: fadeUp 0.35s ease both;
@@ -41,4 +45,72 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+.badge-ai-high {
+  background-color: var(--color-pulse-green-bg);
+  color: var(--color-pulse-green);
+  border: 1px solid currentColor;
+  border-radius: 9999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.badge-ai-mid {
+  background-color: var(--color-pulse-teal-bg);
+  color: var(--color-pulse-teal);
+  border: 1px solid currentColor;
+  border-radius: 9999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.badge-ai-low {
+  background-color: var(--color-pulse-amber-bg);
+  color: var(--color-pulse-amber);
+  border: 1px solid currentColor;
+  border-radius: 9999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.badge-human {
+  background-color: var(--color-pulse-neutral-bg);
+  color: var(--color-pulse-neutral);
+  border: 1px solid currentColor;
+  border-radius: 9999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.signal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background-color: var(--color-pulse-hover);
+  color: var(--color-pulse-secondary);
+  border-radius: 9999px;
+  padding: 2px 10px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.dot-teal {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--color-pulse-teal);
+  display: inline-block;
+}
+
+.dot-neutral {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--color-pulse-neutral);
+  display: inline-block;
 }

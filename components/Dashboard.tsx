@@ -29,7 +29,7 @@ import { PRVelocityChart } from "./trends/PRVelocityChart";
 import { AlignmentTrendChart } from "./trends/AlignmentTrendChart";
 import { SprintComparisonCards } from "./trends/SprintComparisonCards";
 import { TrendEmptyState } from "./trends/TrendEmptyState";
-import type { WeeklyPRTrend, DailyPRTrend, SprintComparison, PerPersonDailyPoint } from "@/lib/trends";
+import type { BasePRTrend, SprintComparison, PerPersonDailyPoint } from "@/lib/trends";
 
 interface DashboardProps {
   creds: { org: string; project: string; pat: string };
@@ -52,7 +52,7 @@ export function Dashboard({ creds, onDisconnect }: DashboardProps) {
   const [validatorTeam, setValidatorTeam] = useState("");
   const [agencyLookup, setAgencyLookup] = useState<Map<string, MemberProfile>>(new Map());
   const [agencyFilter, setAgencyFilter] = useState<Set<string>>(new Set());
-  const [trendData, setTrendData] = useState<DailyPRTrend[] | WeeklyPRTrend[] | null>(null);
+  const [trendData, setTrendData] = useState<BasePRTrend[] | null>(null);
   const [trendGranularity, setTrendGranularity] = useState<"daily" | "weekly">("daily");
   const [sprintData, setSprintData] = useState<SprintComparison | null>(null);
   const [trendsOpen, setTrendsOpen] = useState(true);

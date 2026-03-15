@@ -10,7 +10,7 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
-import type { WeeklyPRTrend, DailyPRTrend, PerPersonDailyPoint } from "@/lib/trends";
+import type { BasePRTrend, PerPersonDailyPoint } from "@/lib/trends";
 import { ContributorFilter } from "./ContributorFilter";
 
 type Granularity = "daily" | "weekly";
@@ -22,7 +22,7 @@ const MEMBER_COLORS = [
 ];
 
 interface PRVelocityChartProps {
-  data: DailyPRTrend[] | WeeklyPRTrend[];
+  data: BasePRTrend[];
   defaultGranularity?: Granularity;
   onGranularityChange?: (g: Granularity) => void;
   viewMode?: ViewMode;
