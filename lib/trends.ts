@@ -3,20 +3,24 @@ import { dateDaysAgo } from "@/lib/dateUtils";
 
 // ── Types ────────────────────────────────────────────────────────
 
-export interface WeeklyPRTrend {
-  weekStart: string; // ISO Monday YYYY-MM-DD
-  weekLabel: string; // e.g. "Feb 17"
+// Shared base for daily/weekly trend data. Using a single base type
+// instead of DailyPRTrend[] | WeeklyPRTrend[] unions avoids recharts
+// ChartData<T> generic narrowing issues (broke in recharts 3.8.0).
+export interface BasePRTrend {
   totalPRs: number;
   activeContributors: number;
   alignmentScore: number | null;
+  [key: string]: string | number | null;
 }
 
-export interface DailyPRTrend {
+export interface WeeklyPRTrend extends BasePRTrend {
+  weekStart: string; // ISO Monday YYYY-MM-DD
+  weekLabel: string; // e.g. "Feb 17"
+}
+
+export interface DailyPRTrend extends BasePRTrend {
   date: string; // YYYY-MM-DD
   dateLabel: string; // e.g. "Feb 17"
-  totalPRs: number;
-  activeContributors: number;
-  alignmentScore: number | null;
 }
 
 export interface SprintComparison {
