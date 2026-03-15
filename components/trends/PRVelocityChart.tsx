@@ -56,7 +56,9 @@ export function PRVelocityChart({
   const isPerPerson = viewMode === "per-person";
   const hasPerPersonData = Boolean(perPersonData && members);
 
-  const chartData = isPerPerson && hasPerPersonData ? perPersonData! : isPerPerson ? [] : data;
+  // Widen to Record[] so recharts ChartData<T> doesn't choke on the union
+  const chartData: Record<string, unknown>[] =
+    isPerPerson && hasPerPersonData ? perPersonData! : isPerPerson ? [] : data;
   const labelKey = isPerPerson
     ? "dateLabel"
     : granularity === "daily"
