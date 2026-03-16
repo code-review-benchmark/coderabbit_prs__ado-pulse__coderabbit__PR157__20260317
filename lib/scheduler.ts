@@ -2,6 +2,7 @@ import cron, { type ScheduledTask } from "node-cron";
 import { today } from "@/lib/dateUtils";
 import { logSchedulerRun } from "@/lib/schedulerLog";
 import { hasTeamSnapshotToday, hasTimeSnapshotToday } from "@/lib/snapshots";
+import { hasTeamAiSnapshotToday } from "@/lib/aiSnapshots";
 import { logger } from "@/lib/logger";
 
 let task: ScheduledTask | null = null;
@@ -33,6 +34,7 @@ export interface SchedulerResult {
     team: string;
     prStatus: "saved" | "skipped" | "error";
     timeStatus: "saved" | "skipped" | "error";
+    aiStatus: "saved" | "skipped" | "error";
     error?: string;
   }>;
   durationMs: number;
@@ -64,6 +66,7 @@ export async function runSchedulerNow(): Promise<SchedulerResult> {
       team,
       prStatus: "skipped",
       timeStatus: "skipped",
+      aiStatus: "skipped",
     };
 
     // ── PR snapshot ──
@@ -116,15 +119,41 @@ export async function runSchedulerNow(): Promise<SchedulerResult> {
       teamResult.error = errText ? `${errText}; ${msg}` : msg;
     }
 
+    // ── AI snapshot ──
+    try {
+      if (hasTeamAiSnapshotToday(team)) {
+        teamResult.aiStatus = "skipped";
+      } else {
+        const res = await fetch(
+          `${baseUrl}/api/prs/ai-score?team=${encodeURIComponent(team)}`,
+          { headers }
+        );
+        if (res.ok) {
+          teamResult.aiStatus = "saved";
+        } else {
+          teamResult.aiStatus = "error";
+          const errText = teamResult.error || "";
+          teamResult.error = errText
+            ? `${errText}; AI fetch failed: ${res.status}`
+            : `AI fetch failed: ${res.status}`;
+        }
+      }
+    } catch (err) {
+      teamResult.aiStatus = "error";
+      const msg = err instanceof Error ? err.message : String(err);
+      const errText = teamResult.error || "";
+      teamResult.error = errText ? `${errText}; ${msg}` : msg;
+    }
+
     results.push(teamResult);
   }
 
   const durationMs = Date.now() - start;
   const teamsSaved = results.filter(
-    (r) => r.prStatus === "saved" || r.timeStatus === "saved"
+    (r) => r.prStatus === "saved" || r.timeStatus === "saved" || r.aiStatus === "saved"
   ).length;
   const hasErrors = results.some(
-    (r) => r.prStatus === "error" || r.timeStatus === "error"
+    (r) => r.prStatus === "error" || r.timeStatus === "error" || r.aiStatus === "error"
   );
 
   logSchedulerRun({

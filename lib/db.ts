@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "fs";
 import path from "path";
+import { applyAiSmellMigrations } from "@/lib/db/aiSmellMigrations";
 
 let db: Database.Database | null = null;
 
@@ -20,6 +21,7 @@ export function getDb(): Database.Database {
 
   initSchema(db);
   applyMigrations(db);
+  applyAiSmellMigrations(db);
   return db;
 }
 
