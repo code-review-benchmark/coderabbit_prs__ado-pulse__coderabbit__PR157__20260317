@@ -93,7 +93,7 @@ export interface SettingsData {
   memberProfiles?: { profiles: MemberProfile[] };
   teamVisibility?: { pinnedTeams: string[] };
   integrations?: { sevenPace?: SevenPaceIntegration; ado?: AdoIntegration };
-  aiSmells?: Partial<AiSmellsWeights>;
+  aiSmells?: Partial<AiSmellsWeights> & { activeRepoThreshold?: number };
 }
 
 export interface RepoSummary {
@@ -307,6 +307,20 @@ export interface AlignmentApiResponse {
     outOfScope: AlignmentPR[];
     unlinked: AlignmentPR[];
   };
+}
+
+// ── Commit Diff types ─────────────────────────────────────────
+
+export interface CommitDiff {
+  commitId: string;
+  repoName: string;
+  author: string;
+  date: string;
+  message: string;
+}
+
+export interface CommitWithDiff extends CommitDiff {
+  addedLines: string[];
 }
 
 // ── Data Source metadata ──────────────────────────────────────

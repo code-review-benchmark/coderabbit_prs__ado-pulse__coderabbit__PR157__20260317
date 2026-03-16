@@ -131,6 +131,67 @@ export function adoFetch<T>(config: AdoConfig, url: string): Promise<T> {
   return promise;
 }
 
+/**
+ * Fetches raw text from an Azure DevOps API URL (no JSON parsing, no caching).
+ * Used for file content endpoints that return plain text.
+ */
+export async function adoFetchText(config: AdoConfig, url: string): Promise<string> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  const start = Date.now();
+  const safeUrl = sanitizeUrl(url);
+
+  try {
+    const res = await fetch(url, {
+      headers: {
+        Authorization: authHeader(config.pat),
+      },
+      signal: controller.signal,
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      const durationMs = Date.now() - start;
+      logger.warn("ADO fetchText failed", { url: safeUrl, status: res.status, durationMs });
+      throw new AdoApiError(
+        `ADO API error: ${res.status} ${res.statusText}`,
+        res.status,
+        url
+      );
+    }
+
+    // Guard against 203 HTML login page (same as _adoFetchRaw)
+    const contentType = res.headers.get("content-type") || "";
+    if (contentType.includes("text/html")) {
+      const durationMs = Date.now() - start;
+      logger.warn("ADO fetchText unexpected HTML response", {
+        url: safeUrl,
+        status: res.status,
+        contentType,
+        durationMs,
+      });
+      throw new AdoApiError(
+        `ADO API error: ${res.status} Unexpected HTML response`,
+        res.status,
+        url
+      );
+    }
+
+    const durationMs = Date.now() - start;
+    logger.info("ADO fetchText OK", { url: safeUrl, status: res.status, durationMs });
+    return res.text();
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      const durationMs = Date.now() - start;
+      logger.error("ADO fetchText timeout", { url: safeUrl, durationMs });
+      throw new AdoApiError("ADO API request timed out", 504, url);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 /** Run async tasks in batches to avoid overwhelming ADO API */
 export async function batchAsync<T>(
   tasks: (() => Promise<T>)[],
