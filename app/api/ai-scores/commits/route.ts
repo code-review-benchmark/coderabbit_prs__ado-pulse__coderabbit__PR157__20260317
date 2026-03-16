@@ -1,0 +1,51 @@
+import { NextRequest, NextResponse } from "next/server";
+import { extractConfig, jsonWithCache, handleApiError } from "@/lib/ado/helpers";
+import { parseRange, resolveRange } from "@/lib/dateRange";
+import { orchestrateAiScoring } from "@/lib/ai/orchestrate";
+
+export async function GET(request: NextRequest) {
+  const configOrError = await extractConfig(request);
+  if (configOrError instanceof NextResponse) return configOrError;
+
+  try {
+    const searchParams = request.nextUrl.searchParams;
+    const teamName = searchParams.get("team") || "";
+    const range = parseRange(searchParams.get("range"));
+    const { from, to, days, label } = resolveRange(range);
+    const limitParam = parseInt(searchParams.get("limit") || "50", 10);
+    const limit = Math.min(Math.max(isNaN(limitParam) ? 50 : limitParam, 1), 200);
+
+    if (!teamName) {
+      return NextResponse.json({ error: "No team specified" }, { status: 400 });
+    }
+
+    const result = await orchestrateAiScoring(configOrError, teamName, from);
+
+    // Filter non-human commits, sort by score desc, take top N
+    const flaggedCommits = result.scoredCommits
+      .filter((c) => c.score.classification !== "Human")
+      .sort((a, b) => b.score.combined - a.score.combined)
+      .slice(0, limit)
+      .map((c) => ({
+        commitId: c.commitId,
+        repoName: c.repoName,
+        author: c.author,
+        message: c.message,
+        date: c.date,
+        score: c.score.combined,
+        classification: c.score.classification,
+        signals: [
+          ...c.score.codeSignals.filter((s) => s.fired).map((s) => s.signal),
+          ...c.score.commitSignals.filter((s) => s.fired).map((s) => s.signal),
+        ],
+      }));
+
+    return jsonWithCache({
+      period: { days, from: from.toISOString(), to: to.toISOString(), label },
+      team: { name: result.teamName },
+      commits: flaggedCommits,
+    });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}

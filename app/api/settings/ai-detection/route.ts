@@ -82,8 +82,12 @@ export async function PUT(request: NextRequest) {
     }
 
     // Validate commit weights (0–1 range)
-    if (data.commitWeights) {
-      if (typeof data.commitWeights !== "object") {
+    if ("commitWeights" in data) {
+      if (
+        data.commitWeights === null ||
+        typeof data.commitWeights !== "object" ||
+        Array.isArray(data.commitWeights)
+      ) {
         return NextResponse.json({ error: "commitWeights must be an object" }, { status: 400 });
       }
       const cw = data.commitWeights as Record<string, unknown>;
@@ -95,8 +99,12 @@ export async function PUT(request: NextRequest) {
     }
 
     // Validate thresholds (0–1 range, ascending order)
-    if (data.thresholds) {
-      if (typeof data.thresholds !== "object") {
+    if ("thresholds" in data) {
+      if (
+        data.thresholds === null ||
+        typeof data.thresholds !== "object" ||
+        Array.isArray(data.thresholds)
+      ) {
         return NextResponse.json({ error: "thresholds must be an object" }, { status: 400 });
       }
       const t = data.thresholds as Record<string, unknown>;
@@ -126,8 +134,8 @@ export async function PUT(request: NextRequest) {
     for (const key of codeWeightKeys) {
       if (key in data) aiSmells[key] = data[key];
     }
-    if (data.commitWeights) aiSmells.commitWeights = data.commitWeights;
-    if (data.thresholds) aiSmells.thresholds = data.thresholds;
+    if ("commitWeights" in data) aiSmells.commitWeights = data.commitWeights;
+    if ("thresholds" in data) aiSmells.thresholds = data.thresholds;
     if ("activeRepoThreshold" in data) aiSmells.activeRepoThreshold = data.activeRepoThreshold;
 
     const settings = await readSettings();

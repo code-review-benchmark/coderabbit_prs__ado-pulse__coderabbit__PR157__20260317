@@ -80,7 +80,21 @@ export function AiDetectionSettings() {
         setSaved(data);
       })
       .catch(() => {
-        setSaveError("Failed to load settings.");
+        setSaveError("Failed to load settings. Using defaults.");
+        // Fall back to defaults so the UI is usable
+        fetch("/api/settings/ai-detection", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        })
+          .then((r) => r.json())
+          .then((defaults: AiDetectionConfig) => {
+            setForm(defaults);
+            setSaved(defaults);
+          })
+          .catch(() => {
+            // Last resort: can't even get defaults
+          });
       })
       .finally(() => setLoading(false));
   }, []);
@@ -173,7 +187,8 @@ export function AiDetectionSettings() {
           )}
           <button
             onClick={handleReset}
-            className="px-3 py-1.5 text-[12px] font-medium text-pulse-text bg-pulse-bg border border-pulse-border rounded-md hover:bg-pulse-hover transition-colors cursor-pointer"
+            disabled={loading || saving || form === null}
+            className="px-3 py-1.5 text-[12px] font-medium text-pulse-text bg-pulse-bg border border-pulse-border rounded-md hover:bg-pulse-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Reset to Defaults
           </button>

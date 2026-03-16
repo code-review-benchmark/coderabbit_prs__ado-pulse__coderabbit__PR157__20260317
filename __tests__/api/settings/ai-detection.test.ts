@@ -144,4 +144,40 @@ describe("PUT /api/settings/ai-detection", () => {
     const res = await PUT(req);
     expect(res.status).toBe(400);
   });
+
+  it("rejects null commitWeights", async () => {
+    mockReadSettings.mockResolvedValue({});
+    const req = makePutRequest({ commitWeights: null });
+    const res = await PUT(req);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain("commitWeights must be an object");
+  });
+
+  it("rejects array commitWeights", async () => {
+    mockReadSettings.mockResolvedValue({});
+    const req = makePutRequest({ commitWeights: [1, 2, 3] });
+    const res = await PUT(req);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain("commitWeights must be an object");
+  });
+
+  it("rejects null thresholds", async () => {
+    mockReadSettings.mockResolvedValue({});
+    const req = makePutRequest({ thresholds: null });
+    const res = await PUT(req);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain("thresholds must be an object");
+  });
+
+  it("rejects array thresholds", async () => {
+    mockReadSettings.mockResolvedValue({});
+    const req = makePutRequest({ thresholds: [0.3, 0.5, 0.7] });
+    const res = await PUT(req);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain("thresholds must be an object");
+  });
 });

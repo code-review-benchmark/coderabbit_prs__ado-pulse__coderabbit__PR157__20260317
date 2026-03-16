@@ -28,7 +28,7 @@ export async function getProjectTeams(config: AdoConfig): Promise<Team[]> {
   return allTeams.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function findTeamByName(
+export async function findTeamByName(
   config: AdoConfig,
   teamName: string
 ): Promise<Team> {
