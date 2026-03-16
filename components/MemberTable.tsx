@@ -13,6 +13,11 @@ import {
 } from "@/components/ui";
 import { EmailTooltip } from "@/components/EmailTooltip";
 
+interface AiScoreEntry {
+  aiScore: number;
+  classification: string;
+}
+
 interface MemberTableProps {
   members: MemberSummary[];
   teamName: string;
@@ -20,6 +25,7 @@ interface MemberTableProps {
   agencyLookup?: Map<string, MemberProfile>;
   agencyFilter?: Set<string>;
   onAgencyFilterChange?: (filter: Set<string>) => void;
+  aiScores?: Map<string, AiScoreEntry>;
 }
 
 type StatusKind = "active" | "low-reviews" | "reviewing" | "inactive" | "non-contributor";
@@ -61,12 +67,22 @@ function truncateRepos(repos: string[], max = 3): string {
   return remaining > 0 ? `${shown} +${remaining} more` : shown;
 }
 
-const COLUMNS: DataTableColumn[] = [
+const BASE_COLUMNS: DataTableColumn[] = [
   { header: "Developer" },
   { header: "PRs", align: "right" },
   { header: "Repos Touched" },
   { header: "Last PR" },
   { header: "Reviews", align: "right" },
+  { header: "Status" },
+];
+
+const COLUMNS_WITH_AI: DataTableColumn[] = [
+  { header: "Developer" },
+  { header: "PRs", align: "right" },
+  { header: "Repos Touched" },
+  { header: "Last PR" },
+  { header: "Reviews", align: "right" },
+  { header: "AI Score", align: "right" },
   { header: "Status" },
 ];
 
@@ -78,7 +94,7 @@ function AlignmentExpandedRow({ alignment }: { alignment: MemberAlignmentDetail 
   if (alignment.aligned === alignment.total) {
     return (
       <tr>
-        <td colSpan={COLUMNS.length} className="px-0 py-0">
+        <td colSpan={COLUMNS_WITH_AI.length} className="px-0 py-0">
           <div className="bg-pulse-bg/50 px-8 py-3">
             <span className="text-[12px] text-emerald-600">
               All {alignment.total} PRs aligned to team area
@@ -91,7 +107,7 @@ function AlignmentExpandedRow({ alignment }: { alignment: MemberAlignmentDetail 
 
   return (
     <tr>
-      <td colSpan={COLUMNS.length} className="px-0 py-0">
+      <td colSpan={COLUMNS_WITH_AI.length} className="px-0 py-0">
         <div className="bg-pulse-bg/50 px-8 py-2">
           <table className="w-full text-[11px]">
             <tbody>
@@ -129,7 +145,7 @@ function AlignmentExpandedRow({ alignment }: { alignment: MemberAlignmentDetail 
 function PRListExpandedRow({ prs }: { prs: ValidatorMemberPR[] }) {
   return (
     <tr>
-      <td colSpan={COLUMNS.length} className="px-0 py-0">
+      <td colSpan={COLUMNS_WITH_AI.length} className="px-0 py-0">
         <div className="bg-pulse-bg/50 px-8 py-2">
           <table className="w-full text-[11px]">
             <thead>
@@ -176,7 +192,21 @@ function PRListExpandedRow({ prs }: { prs: ValidatorMemberPR[] }) {
   );
 }
 
-export function MemberTable({ members, teamName, alignmentData, agencyLookup, agencyFilter: agencyFilterProp, onAgencyFilterChange }: MemberTableProps) {
+function aiScoreColor(score: number): string {
+  if (score >= 0.70) return "text-pulse-green";
+  if (score >= 0.50) return "text-pulse-teal";
+  if (score >= 0.30) return "text-pulse-amber";
+  return "text-pulse-neutral";
+}
+
+function aiScoreDot(score: number): string {
+  if (score >= 0.70) return "bg-pulse-green";
+  if (score >= 0.50) return "bg-pulse-teal";
+  if (score >= 0.30) return "bg-pulse-amber";
+  return "bg-pulse-neutral";
+}
+
+export function MemberTable({ members, teamName, alignmentData, agencyLookup, agencyFilter: agencyFilterProp, onAgencyFilterChange, aiScores }: MemberTableProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [localAgencyFilter, setLocalAgencyFilter] = useState<Set<string>>(new Set());
 
@@ -235,11 +265,14 @@ export function MemberTable({ members, teamName, alignmentData, agencyLookup, ag
     });
   }, [sortedMembers, agencyLookup, agencyFilter]);
 
+  const hasAiScores = aiScores && aiScores.size > 0;
+
   function renderMemberRow(member: MemberSummary) {
     const status = getStatus(member);
     const memberAlignment = alignmentMap.get(member.uniqueName.toLowerCase());
     const hasAlignment = memberAlignment && memberAlignment.total > 0;
     const isExpanded = expandedId === member.id;
+    const memberAi = aiScores?.get(member.displayName);
 
     return (
       <MemberRow
@@ -252,6 +285,8 @@ export function MemberTable({ members, teamName, alignmentData, agencyLookup, ag
         onToggle={() =>
           setExpandedId((prev) => (prev === member.id ? null : member.id))
         }
+        aiScore={memberAi}
+        showAiColumn={!!hasAiScores}
       />
     );
   }
@@ -283,7 +318,7 @@ export function MemberTable({ members, teamName, alignmentData, agencyLookup, ag
         </div>
       }
     >
-      <DataTable columns={COLUMNS}>
+      <DataTable columns={hasAiScores ? COLUMNS_WITH_AI : BASE_COLUMNS}>
         {filteredMembers.map(renderMemberRow)}
       </DataTable>
     </SectionCard>
@@ -298,6 +333,8 @@ function MemberRow({
   profile,
   isExpanded,
   onToggle,
+  aiScore,
+  showAiColumn,
 }: {
   member: MemberSummary;
   status: StatusKind;
@@ -305,6 +342,8 @@ function MemberRow({
   profile?: MemberProfile;
   isExpanded: boolean;
   onToggle: () => void;
+  aiScore?: AiScoreEntry;
+  showAiColumn: boolean;
 }) {
   const hasExpandable = !!alignment || member.prs.length > 0;
 
@@ -382,6 +421,18 @@ function MemberRow({
             <StatusDot variant="warning" className="ml-1.5 align-middle" />
           )}
         </td>
+        {showAiColumn && (
+          <td className="px-5 py-3 text-right font-mono text-[13px] tabular-nums" data-testid="ai-score-cell">
+            {aiScore ? (
+              <span className={`font-medium ${aiScoreColor(aiScore.aiScore)}`}>
+                <span className={`inline-block w-1.5 h-1.5 rounded-full ${aiScoreDot(aiScore.aiScore)} mr-1`} />
+                {aiScore.aiScore.toFixed(2)}
+              </span>
+            ) : (
+              <span className="text-pulse-dim">&mdash;</span>
+            )}
+          </td>
+        )}
         <td className="px-5 py-3">
           <StatusBadge
             variant={STATUS_VARIANT[status]}

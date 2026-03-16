@@ -69,9 +69,11 @@ export async function orchestrateAiScoring(
 
     // Find author identity — match commit author against PR authors
     const authorKey = findAuthorKey(commit.author, authorLookup, memberMap);
-    const authorInfo = authorKey
-      ? authorLookup.get(authorKey) ?? { id: "", displayName: commit.author }
-      : { id: "", displayName: commit.author };
+    const lookupInfo = authorKey ? authorLookup.get(authorKey) : undefined;
+    const memberInfo = authorKey ? memberMap.get(authorKey) : undefined;
+    const authorInfo = lookupInfo
+      ?? (memberInfo ? { id: memberInfo.id, displayName: memberInfo.displayName } : undefined)
+      ?? { id: commit.author.toLowerCase(), displayName: commit.author };
 
     scoredCommits.push({
       commitId: commit.commitId,

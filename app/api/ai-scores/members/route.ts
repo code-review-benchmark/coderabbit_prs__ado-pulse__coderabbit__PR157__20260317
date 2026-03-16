@@ -56,7 +56,8 @@ export async function GET(request: NextRequest) {
 
       const distribution = { human: 0, mixed: 0, aiAssisted: 0, aiGenerated: 0 };
       for (const c of commits) {
-        switch (c.score.classification) {
+        const cls = classify(c.score.combined, thresholds);
+        switch (cls) {
           case "Human": distribution.human++; break;
           case "Mixed": distribution.mixed++; break;
           case "AI-Assisted": distribution.aiAssisted++; break;
@@ -71,10 +72,11 @@ export async function GET(request: NextRequest) {
 
       const memberSnapshotMap = new Map<string, { id: string; name: string; scores: number[] }>();
       for (const c of commits) {
-        let m = memberSnapshotMap.get(c.authorId);
+        const key = c.authorId || c.author;
+        let m = memberSnapshotMap.get(key);
         if (!m) {
-          m = { id: c.authorId, name: c.author, scores: [] };
-          memberSnapshotMap.set(c.authorId, m);
+          m = { id: key, name: c.author, scores: [] };
+          memberSnapshotMap.set(key, m);
         }
         m.scores.push(c.score.combined);
       }

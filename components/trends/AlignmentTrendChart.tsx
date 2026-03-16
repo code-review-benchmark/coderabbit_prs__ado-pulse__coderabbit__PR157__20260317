@@ -10,7 +10,7 @@ import {
   Tooltip,
   ReferenceLine,
 } from "recharts";
-import type { BasePRTrend, DailyPRTrend, WeeklyPRTrend } from "@/lib/trends";
+import type { BasePRTrend } from "@/lib/trends";
 
 interface AlignmentTrendChartProps {
   data: BasePRTrend[];

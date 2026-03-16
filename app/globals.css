@@ -50,7 +50,7 @@ body {
 .badge-ai-high {
   background-color: var(--color-pulse-green-bg);
   color: var(--color-pulse-green);
-  border: 1px solid currentColor;
+  border: 1px solid currentcolor;
   border-radius: 9999px;
   padding: 2px 8px;
   font-size: 0.75rem;
@@ -60,7 +60,7 @@ body {
 .badge-ai-mid {
   background-color: var(--color-pulse-teal-bg);
   color: var(--color-pulse-teal);
-  border: 1px solid currentColor;
+  border: 1px solid currentcolor;
   border-radius: 9999px;
   padding: 2px 8px;
   font-size: 0.75rem;
@@ -70,7 +70,7 @@ body {
 .badge-ai-low {
   background-color: var(--color-pulse-amber-bg);
   color: var(--color-pulse-amber);
-  border: 1px solid currentColor;
+  border: 1px solid currentcolor;
   border-radius: 9999px;
   padding: 2px 8px;
   font-size: 0.75rem;
@@ -80,7 +80,7 @@ body {
 .badge-human {
   background-color: var(--color-pulse-neutral-bg);
   color: var(--color-pulse-neutral);
-  border: 1px solid currentColor;
+  border: 1px solid currentcolor;
   border-radius: 9999px;
   padding: 2px 8px;
   font-size: 0.75rem;

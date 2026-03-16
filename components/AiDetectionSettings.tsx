@@ -81,19 +81,20 @@ export function AiDetectionSettings() {
       })
       .catch(() => {
         setSaveError("Failed to load settings. Using defaults.");
-        // Fall back to defaults so the UI is usable
-        fetch("/api/settings/ai-detection", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({}),
-        })
-          .then((r) => r.json())
+        // Fall back to GET defaults (read-only, no write)
+        fetch("/api/settings/ai-detection")
+          .then((r) => {
+            if (!r.ok) throw new Error("Defaults fetch failed");
+            return r.json();
+          })
           .then((defaults: AiDetectionConfig) => {
-            setForm(defaults);
-            setSaved(defaults);
+            if (defaults.commitWeights && defaults.thresholds) {
+              setForm(defaults);
+              setSaved(defaults);
+            }
           })
           .catch(() => {
-            // Last resort: can't even get defaults
+            setSaveError("Unable to load settings or defaults. Please refresh.");
           });
       })
       .finally(() => setLoading(false));

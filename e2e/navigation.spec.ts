@@ -23,7 +23,7 @@ test.describe("Dashboard Navigation", () => {
   });
 
   test("tab bar shows all navigation tabs", async ({ page }) => {
-    const tabs = ["Team", "Organization", "Time Tracking", "Debug", "Settings"];
+    const tabs = ["Team", "Organization", "Time Tracking", "Code Insights", "Debug", "Settings"];
     for (const tab of tabs) {
       await expect(page.getByRole("button", { name: tab })).toBeVisible();
     }

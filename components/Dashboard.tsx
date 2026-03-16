@@ -22,6 +22,7 @@ import { DataConfidencePanel } from "./DataConfidencePanel";
 import { IdentityDebug } from "./IdentityDebug";
 import { SettingsPage } from "./SettingsPage";
 import { TimeTrackingTab } from "./TimeTrackingTab";
+import { CodeInsightsTab } from "./CodeInsightsTab";
 import { AlignmentKPITile } from "./AlignmentKPITile";
 import { SkeletonKPIRow, SkeletonTable } from "./SkeletonLoader";
 import { DataFreshnessIndicator } from "./DataFreshnessIndicator";
@@ -61,6 +62,8 @@ export function Dashboard({ creds, onDisconnect }: DashboardProps) {
   const [perPersonMembers, setPerPersonMembers] = useState<Array<{ uniqueName: string; displayName: string }>>([]);
   const [visibleMembers, setVisibleMembers] = useState<Set<string>>(new Set());
   const [perPersonLoading, setPerPersonLoading] = useState(false);
+  const [aiAdoptionPct, setAiAdoptionPct] = useState<number | null>(null);
+  const [aiScoreMap, setAiScoreMap] = useState<Map<string, { aiScore: number; classification: string }>>(new Map());
 
   const trendDateRange = useMemo<{ startDate: string; endDate: string } | null>(() => {
     const now = new Date();
@@ -194,6 +197,30 @@ export function Dashboard({ creds, onDisconnect }: DashboardProps) {
         if (requestIdRef.current !== requestId) return;
         setSprintData(sprintJson?.error ? null : sprintJson ?? null);
       });
+
+    // Fetch AI scores (non-blocking, best-effort)
+    setAiAdoptionPct(null);
+    setAiScoreMap(new Map());
+    Promise.all([
+      fetch(`/api/ai-scores/team?range=${range}&team=${encodeURIComponent(selectedTeam)}`, fetchOpts)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch(`/api/ai-scores/members?range=${range}&team=${encodeURIComponent(selectedTeam)}`, fetchOpts)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ]).then(([teamAi, membersAi]) => {
+      if (requestIdRef.current !== requestId) return;
+      if (teamAi?.aiAdoptionPct != null) {
+        setAiAdoptionPct(teamAi.aiAdoptionPct);
+      }
+      if (membersAi?.members) {
+        const map = new Map<string, { aiScore: number; classification: string }>();
+        for (const m of membersAi.members) {
+          map.set(m.displayName, { aiScore: m.aiScore, classification: m.classification });
+        }
+        setAiScoreMap(map);
+      }
+    });
   }, [selectedTeam, range, adoHeaders]);
 
   useEffect(() => {
@@ -351,6 +378,9 @@ export function Dashboard({ creds, onDisconnect }: DashboardProps) {
     return data.byRepo.length > 0 ? data.byRepo[0] : null;
   }, [data, filteredKPIs]);
 
+  const TABS_WITH_TEAM_CONTROLS = useMemo(() => new Set<TabKey>(["team", "timetracking", "codeinsights"]), []);
+  const showTopControls = Boolean(selectedTeam) || activeTab === "organization" || TABS_WITH_TEAM_CONTROLS.has(activeTab);
+
   return (
     <div className="min-h-screen bg-pulse-bg">
       <div className="max-w-7xl mx-auto px-6 py-6">
@@ -370,7 +400,7 @@ export function Dashboard({ creds, onDisconnect }: DashboardProps) {
                   selectedTeam={selectedTeam}
                   onTeamChange={handleTeamChange}
                   adoHeaders={adoHeaders}
-                  disabled={activeTab !== "team" && activeTab !== "timetracking"}
+                  disabled={!TABS_WITH_TEAM_CONTROLS.has(activeTab)}
                 />
               </div>
             </div>
@@ -394,7 +424,7 @@ export function Dashboard({ creds, onDisconnect }: DashboardProps) {
                   })}
                 </span>
               )}
-              {(selectedTeam || activeTab === "organization" || activeTab === "timetracking") && (
+              {showTopControls && (
                 <>
                   <button
                     onClick={fetchData}
@@ -482,7 +512,9 @@ export function Dashboard({ creds, onDisconnect }: DashboardProps) {
             {data && (
               <div
                 className={`grid grid-cols-1 gap-4 mb-6 ${
-                  stalePRData ? "md:grid-cols-4" : "md:grid-cols-3"
+                  aiAdoptionPct != null
+                    ? "md:grid-cols-5"
+                    : stalePRData ? "md:grid-cols-4" : "md:grid-cols-3"
                 }`}
               >
                 <KPICard
@@ -516,6 +548,17 @@ export function Dashboard({ creds, onDisconnect }: DashboardProps) {
                       )
                     }
                   />
+                )}
+                {aiAdoptionPct != null && (
+                  <div className="bg-pulse-card border border-pulse-border rounded-lg p-6 shadow-sm border-l-4 border-l-pulse-accent">
+                    <p className="text-[11px] font-medium uppercase tracking-wide text-pulse-muted mb-3">
+                      AI Adoption
+                    </p>
+                    <p className="text-[28px] font-mono font-semibold text-pulse-text leading-none tracking-tight">
+                      {aiAdoptionPct}%
+                    </p>
+                    <p className="text-[13px] text-pulse-dim mt-2">of new code committed</p>
+                  </div>
                 )}
               </div>
             )}
@@ -606,6 +649,7 @@ export function Dashboard({ creds, onDisconnect }: DashboardProps) {
                   agencyLookup={agencyLookup}
                   agencyFilter={agencyFilter}
                   onAgencyFilterChange={setAgencyFilter}
+                  aiScores={aiScoreMap.size > 0 ? aiScoreMap : undefined}
                 />
               </div>
             )}
@@ -636,6 +680,11 @@ export function Dashboard({ creds, onDisconnect }: DashboardProps) {
             selectedTeam={selectedTeam}
             range={range}
           />
+        )}
+
+        {/* ── Code Insights Tab ── */}
+        {activeTab === "codeinsights" && (
+          <CodeInsightsTab adoHeaders={adoHeaders} selectedTeam={selectedTeam} range={range} />
         )}
 
         {/* ── Organization Tab ── */}

@@ -123,6 +123,53 @@ export function hasMemberAiSnapshotToday(
 
 // ── Read helpers ─────────────────────────────────────────────────────
 
+export function getTeamAiSnapshotsByName(
+  teamName: string,
+  days: number
+): TeamAiSnapshotRow[] {
+  const db = getDb();
+  const cutoff = dateDaysAgo(days);
+
+  const rows = db
+    .prepare(
+      `SELECT id, team_id, team_name, snapshot_date, captured_at, capture_source,
+              total_commits, ai_pct, ai_generated_count, ai_assisted_count, mixed_count, human_count
+       FROM team_ai_snapshots
+       WHERE team_name = ? AND snapshot_date >= ?
+       ORDER BY snapshot_date ASC
+       LIMIT 365`
+    )
+    .all(teamName, cutoff) as Array<{
+    id: number;
+    team_id: string;
+    team_name: string;
+    snapshot_date: string;
+    captured_at: string;
+    capture_source: string;
+    total_commits: number;
+    ai_pct: number;
+    ai_generated_count: number;
+    ai_assisted_count: number;
+    mixed_count: number;
+    human_count: number;
+  }>;
+
+  return rows.map((r) => ({
+    id: r.id,
+    teamId: r.team_id,
+    teamName: r.team_name,
+    snapshotDate: r.snapshot_date,
+    capturedAt: r.captured_at,
+    captureSource: r.capture_source,
+    totalCommits: r.total_commits,
+    aiPct: r.ai_pct,
+    aiGeneratedCount: r.ai_generated_count,
+    aiAssistedCount: r.ai_assisted_count,
+    mixedCount: r.mixed_count,
+    humanCount: r.human_count,
+  }));
+}
+
 export function getTeamAiSnapshots(
   teamId: string,
   days: number

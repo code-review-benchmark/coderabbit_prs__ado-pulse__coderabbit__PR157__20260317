@@ -1,6 +1,6 @@
 "use client";
 
-export type TabKey = "team" | "organization" | "timetracking" | "debug" | "settings";
+export type TabKey = "team" | "organization" | "timetracking" | "codeinsights" | "debug" | "settings";
 
 interface TabBarProps {
   activeTab: TabKey;
@@ -11,6 +11,7 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "team", label: "Team" },
   { key: "organization", label: "Organization" },
   { key: "timetracking", label: "Time Tracking" },
+  { key: "codeinsights", label: "Code Insights" },
   { key: "debug", label: "Debug" },
   { key: "settings", label: "Settings" },
 ];
