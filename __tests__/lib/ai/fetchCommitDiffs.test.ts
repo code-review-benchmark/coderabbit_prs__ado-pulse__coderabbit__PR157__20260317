@@ -22,11 +22,17 @@ jest.mock("@/lib/settings", () => ({
   readSettings: jest.fn(),
 }));
 
+jest.mock("@/lib/logger", () => ({
+  logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn(), debug: jest.fn() },
+}));
+
 import { adoFetch, adoFetchText, AdoApiError } from "@/lib/ado/client";
 import { readSettings } from "@/lib/settings";
+import { logger } from "@/lib/logger";
 
 const mockAdoFetch = adoFetch as jest.MockedFunction<typeof adoFetch>;
 const mockAdoFetchText = adoFetchText as jest.MockedFunction<typeof adoFetchText>;
+const mockLoggerWarn = logger.warn as jest.MockedFunction<typeof logger.warn>;
 const mockReadSettings = readSettings as jest.MockedFunction<typeof readSettings>;
 
 const config = { org: "org", project: "proj", pat: "pat" };
@@ -238,7 +244,7 @@ describe("fetchCommitDiffs", () => {
     expect(result[0].addedLines).toEqual(["all new content", "line two"]);
   });
 
-  it("propagates current-revision 404 as error", async () => {
+  it("gracefully handles current-revision 404 by returning empty addedLines", async () => {
     mockReadSettings.mockResolvedValue({ aiSmells: { activeRepoThreshold: 1 } });
 
     const prs = [
@@ -257,10 +263,84 @@ describe("fetchCommitDiffs", () => {
       changes: [{ item: { path: "/src/missing.ts" }, changeType: "add" }],
     });
 
-    // Current-revision fetch returns 404 — should NOT be swallowed
+    // Current-revision fetch returns 404 — should be handled gracefully
     mockAdoFetchText.mockRejectedValueOnce(new AdoApiError("Not Found", 404, "url"));
 
-    await expect(fetchCommitDiffs(config, prs)).rejects.toThrow(AdoApiError);
+    const result = await fetchCommitDiffs(config, prs);
+    expect(result).toHaveLength(1);
+    expect(result[0].addedLines).toEqual([]);
+  });
+
+  it("handles parent 400 for edits (treats as fully added)", async () => {
+    mockReadSettings.mockResolvedValue({ aiSmells: { activeRepoThreshold: 1 } });
+
+    const prs = [
+      makePR({ pullRequestId: 18, repository: { id: "r1", name: "repo-a" } }),
+    ];
+
+    mockAdoFetch.mockResolvedValueOnce({
+      count: 1,
+      value: [
+        { commitId: "parent400", author: { name: "Dev", date: "2026-01-01" }, comment: "Squash commit" },
+      ],
+    });
+
+    mockAdoFetch.mockResolvedValueOnce({
+      changeCounts: { Edit: 1 },
+      changes: [{ item: { path: "/src/file.ts" }, changeType: "edit" }],
+    });
+
+    // New content succeeds
+    mockAdoFetchText.mockResolvedValueOnce("content line 1\nline 2");
+    // Parent 400 (unsupported tilde ref)
+    mockAdoFetchText.mockRejectedValueOnce(new AdoApiError("Bad Request", 400, "url"));
+
+    const result = await fetchCommitDiffs(config, prs);
+    expect(result).toHaveLength(1);
+    expect(result[0].addedLines).toEqual(["content line 1", "line 2"]);
+  });
+
+  it("skips PR when commit list fetch fails", async () => {
+    mockReadSettings.mockResolvedValue({ aiSmells: { activeRepoThreshold: 1 } });
+
+    const prs = [
+      makePR({ pullRequestId: 19, repository: { id: "r1", name: "repo-a" } }),
+    ];
+
+    // PR commit list fetch fails
+    mockAdoFetch.mockRejectedValueOnce(new AdoApiError("Bad Request", 400, "url"));
+
+    const result = await fetchCommitDiffs(config, prs);
+    expect(result).toEqual([]);
+    expect(mockLoggerWarn).toHaveBeenCalledWith(
+      "Skipping PR due to API error",
+      expect.objectContaining({ prId: 19, repo: "repo-a" }),
+    );
+  });
+
+  it("skips commit when changes fetch fails", async () => {
+    mockReadSettings.mockResolvedValue({ aiSmells: { activeRepoThreshold: 1 } });
+
+    const prs = [
+      makePR({ pullRequestId: 20, repository: { id: "r1", name: "repo-a" } }),
+    ];
+
+    mockAdoFetch.mockResolvedValueOnce({
+      count: 1,
+      value: [
+        { commitId: "bad-changes", author: { name: "Dev", date: "2026-01-01" }, comment: "Some commit" },
+      ],
+    });
+
+    // Changes fetch fails
+    mockAdoFetch.mockRejectedValueOnce(new AdoApiError("Bad Request", 400, "url"));
+
+    const result = await fetchCommitDiffs(config, prs);
+    expect(result).toEqual([]);
+    expect(mockLoggerWarn).toHaveBeenCalledWith(
+      "Skipping commit due to API error",
+      expect.objectContaining({ commitId: "bad-changes", repo: "repo-a" }),
+    );
   });
 
   it("skips delete changes", async () => {

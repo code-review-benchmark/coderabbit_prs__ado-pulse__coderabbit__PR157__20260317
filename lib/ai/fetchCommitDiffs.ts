@@ -2,6 +2,7 @@ import { diffLines } from "diff";
 import type { AdoConfig, AdoListResponse, CommitWithDiff, PullRequest } from "@/lib/ado/types";
 import { adoFetch, adoFetchText, batchAsync, projectUrl, AdoApiError } from "@/lib/ado/client";
 import { readSettings } from "@/lib/settings";
+import { logger } from "@/lib/logger";
 
 // ── Code file extensions allowlist ────────────────────────────
 
@@ -116,35 +117,45 @@ async function getAddedLinesForChange(
 
   if (change.changeType === "delete") return [];
 
-  const newContent = await fetchFileAtVersion(config, repoId, change.item.path, commitId);
-  if (newContent === null) return [];
+  try {
+    const newContent = await fetchFileAtVersion(config, repoId, change.item.path, commitId);
+    if (newContent === null) return [];
 
-  if (change.changeType === "add") {
-    return newContent.split("\n");
-  }
-
-  // "edit" — diff against parent (allow 404 for first commit in repo)
-  const parentContent = await fetchFileAtVersion(
-    config,
-    repoId,
-    change.item.path,
-    `${commitId}~1`,
-    true,
-  );
-
-  // Parent 404 means first commit — treat entire file as added
-  if (parentContent === null) {
-    return newContent.split("\n");
-  }
-
-  const diffs = diffLines(parentContent, newContent);
-  const addedLines: string[] = [];
-  for (const part of diffs) {
-    if (part.added) {
-      addedLines.push(...part.value.split("\n").filter(l => l.length > 0));
+    if (change.changeType === "add") {
+      return newContent.split("\n");
     }
+
+    // "edit" — diff against parent (allow 404/400 for first commit or unsupported ref)
+    let parentContent: string | null = null;
+    try {
+      parentContent = await fetchFileAtVersion(
+        config,
+        repoId,
+        change.item.path,
+        `${commitId}~1`,
+        true,
+      );
+    } catch {
+      // Parent ref unsupported (400) or unavailable — treat as new file
+    }
+
+    // Parent unavailable means treat entire file as added
+    if (parentContent === null) {
+      return newContent.split("\n");
+    }
+
+    const diffs = diffLines(parentContent, newContent);
+    const addedLines: string[] = [];
+    for (const part of diffs) {
+      if (part.added) {
+        addedLines.push(...part.value.split("\n").filter(l => l.length > 0));
+      }
+    }
+    return addedLines;
+  } catch {
+    // File fetch failed (403, 400, etc.) — skip this file
+    return [];
   }
-  return addedLines;
 }
 
 export async function fetchCommitDiffs(
@@ -165,45 +176,65 @@ export async function fetchCommitDiffs(
   }
 
   // Fetch commits for each PR (concurrency 5)
-  const prTasks = allPRs.map(pr => async () => {
-    const url = projectUrl(
-      config,
-      `_apis/git/repositories/${pr.repository.id}/pullRequests/${pr.pullRequestId}/commits?api-version=7.1`,
-    );
-    const res = await adoFetch<AdoListResponse<PrCommit>>(config, url);
-
-    const commits = res.value.filter(c => !isMergeCommit(c.comment));
-
-    // Fetch changes for each commit (concurrency 3)
-    const commitTasks = commits.map(commit => async (): Promise<CommitWithDiff> => {
-      const changesUrl = projectUrl(
+  const prTasks = allPRs.map(pr => async (): Promise<CommitWithDiff[]> => {
+    try {
+      const url = projectUrl(
         config,
-        `_apis/git/repositories/${pr.repository.id}/commits/${commit.commitId}/changes?api-version=7.1`,
+        `_apis/git/repositories/${pr.repository.id}/pullRequests/${pr.pullRequestId}/commits?api-version=7.1`,
       );
-      const changesRes = await adoFetch<CommitChangesResponse>(config, changesUrl);
+      const res = await adoFetch<AdoListResponse<PrCommit>>(config, url);
 
-      const codeChanges = changesRes.changes.filter(
-        c => c.changeType !== "delete" && isCodeFile(c.item.path),
-      );
+      const commits = res.value.filter(c => !isMergeCommit(c.comment));
 
-      // Fetch file diffs (concurrency 3)
-      const fileTasks = codeChanges.map(change => () =>
-        getAddedLinesForChange(config, pr.repository.id, change, commit.commitId),
-      );
-      const fileResults = await batchAsync(fileTasks, 3);
-      const addedLines = fileResults.flat();
+      // Fetch changes for each commit (concurrency 3)
+      const commitTasks = commits.map(commit => async (): Promise<CommitWithDiff | null> => {
+        try {
+          const changesUrl = projectUrl(
+            config,
+            `_apis/git/repositories/${pr.repository.id}/commits/${commit.commitId}/changes?api-version=7.1`,
+          );
+          const changesRes = await adoFetch<CommitChangesResponse>(config, changesUrl);
 
-      return {
-        commitId: commit.commitId,
-        repoName: pr.repository.name,
-        author: commit.author.name,
-        date: commit.author.date,
-        message: commit.comment,
-        addedLines,
-      };
-    });
+          const codeChanges = changesRes.changes.filter(
+            c => c.changeType !== "delete" && isCodeFile(c.item.path),
+          );
 
-    return batchAsync(commitTasks, 3);
+          // Fetch file diffs (concurrency 3)
+          const fileTasks = codeChanges.map(change => () =>
+            getAddedLinesForChange(config, pr.repository.id, change, commit.commitId),
+          );
+          const fileResults = await batchAsync(fileTasks, 3);
+          const addedLines = fileResults.flat();
+
+          return {
+            commitId: commit.commitId,
+            repoName: pr.repository.name,
+            author: commit.author.name,
+            date: commit.author.date,
+            message: commit.comment,
+            addedLines,
+          };
+        } catch (err) {
+          logger.warn("Skipping commit due to API error", {
+            commitId: commit.commitId,
+            prId: pr.pullRequestId,
+            repo: pr.repository.name,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          return null;
+        }
+      });
+
+      const commitResults = await batchAsync(commitTasks, 3);
+      return commitResults.filter((c): c is CommitWithDiff => c !== null);
+    } catch (err) {
+      logger.warn("Skipping PR due to API error", {
+        prId: pr.pullRequestId,
+        repo: pr.repository.name,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return [];
+    }
   });
 
   const results = await batchAsync(prTasks, 5);
