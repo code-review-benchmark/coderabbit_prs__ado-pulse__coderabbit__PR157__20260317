@@ -27,6 +27,20 @@ export type AiClassification =
   | "AI-Assisted"
   | "AI-Generated";
 
+export interface AiCommitWeights {
+  aiStylePhrasing: number;
+  conventionalVerboseBody: number;
+  humanCasual: number;
+  paragraphLength: number;
+  explicitAiMention: number;
+}
+
+export interface AiClassificationThresholds {
+  humanMax: number;
+  mixedMax: number;
+  aiAssistedMax: number;
+}
+
 export interface AiScoreResult {
   combined: number;
   codeScore: number;

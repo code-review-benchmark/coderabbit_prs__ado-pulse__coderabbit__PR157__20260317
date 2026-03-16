@@ -1,4 +1,4 @@
-import type { AiSmellsWeights } from "../ai/types";
+import type { AiSmellsWeights, AiCommitWeights, AiClassificationThresholds } from "@/lib/ai/types";
 
 export interface AdoConfig {
   org: string;
@@ -93,7 +93,11 @@ export interface SettingsData {
   memberProfiles?: { profiles: MemberProfile[] };
   teamVisibility?: { pinnedTeams: string[] };
   integrations?: { sevenPace?: SevenPaceIntegration; ado?: AdoIntegration };
-  aiSmells?: Partial<AiSmellsWeights> & { activeRepoThreshold?: number };
+  aiSmells?: Partial<AiSmellsWeights> & {
+    commitWeights?: Partial<AiCommitWeights>;
+    thresholds?: Partial<AiClassificationThresholds>;
+    activeRepoThreshold?: number;
+  };
 }
 
 export interface RepoSummary {

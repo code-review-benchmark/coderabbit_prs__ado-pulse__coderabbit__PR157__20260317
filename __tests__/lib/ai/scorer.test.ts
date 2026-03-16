@@ -19,6 +19,8 @@ import {
   scoreCodePatterns,
   scoreCommitMessage,
   scoreAiLikelihoodSync,
+  DEFAULT_COMMIT_WEIGHTS,
+  DEFAULT_THRESHOLDS,
 } from "@/lib/ai/scorer";
 
 // ── classify() boundary tests ──────────────────────────────────
@@ -450,5 +452,90 @@ describe("scoreAiLikelihoodSync", () => {
     const result = scoreAiLikelihoodSync(lines, "fix bug");
     const expected = 0.65 * result.codeScore + 0.35 * result.commitScore;
     expect(result.combined).toBeCloseTo(expected, 1);
+  });
+
+  it("accepts custom commit weights", () => {
+    const lines = ["const x = 1;"];
+    const msg = "Implement comprehensive authentication functionality\n\nFull auth.\nWith validation.\nAnd tests.";
+    const result = scoreAiLikelihoodSync(lines, msg, {}, { aiStylePhrasing: 0.50 });
+    // The aiStylePhrasing signal should use the custom weight
+    const aiStyleSignal = result.commitSignals.find(s => s.signal === "aiStylePhrasing");
+    expect(aiStyleSignal?.weight).toBe(0.50);
+  });
+
+  it("accepts custom thresholds", () => {
+    // Use classify() directly to verify custom thresholds are passed through
+    expect(classify(0.25, { humanMax: 0.20, mixedMax: 0.40, aiAssistedMax: 0.60 })).toBe("Mixed");
+
+    // Also verify scoreAiLikelihoodSync passes thresholds to classify
+    const lines = Array.from({ length: 250 }, (_, i) =>
+      `const variableNameThatIsVeryDescriptive${i} = getValue${i}();`
+    );
+    const msg = "Implement comprehensive authentication functionality\n\nFull auth.\nWith validation.\nAnd tests.\n\nCo-authored-by: Copilot";
+    // With very high thresholds, even a high-scoring result should classify as Human
+    const result = scoreAiLikelihoodSync(lines, msg, {}, {}, {
+      humanMax: 0.99,
+      mixedMax: 0.995,
+      aiAssistedMax: 0.999,
+    });
+    expect(result.classification).toBe("Human");
+  });
+});
+
+// ── classify() with custom thresholds ─────────────────────────
+
+describe("classify with custom thresholds", () => {
+  it("uses custom threshold values", () => {
+    expect(classify(0.15, { humanMax: 0.10 })).toBe("Mixed");
+    expect(classify(0.15, { humanMax: 0.20 })).toBe("Human");
+  });
+
+  it("respects all custom boundaries", () => {
+    const thresholds = { humanMax: 0.20, mixedMax: 0.40, aiAssistedMax: 0.60 };
+    expect(classify(0.19, thresholds)).toBe("Human");
+    expect(classify(0.20, thresholds)).toBe("Mixed");
+    expect(classify(0.40, thresholds)).toBe("AI-Assisted");
+    expect(classify(0.60, thresholds)).toBe("AI-Generated");
+  });
+});
+
+// ── scoreCommitMessage with custom weights ────────────────────
+
+describe("scoreCommitMessage with custom weights", () => {
+  it("uses custom commit weights", () => {
+    const msg = "Implement comprehensive error handling functionality";
+    const result = scoreCommitMessage(msg, { aiStylePhrasing: 0.40 });
+    const signal = result.signals.find(s => s.signal === "aiStylePhrasing");
+    expect(signal?.weight).toBe(0.40);
+    expect(signal?.score).toBe(0.40);
+  });
+
+  it("falls back to defaults for unspecified weights", () => {
+    const msg = "fix bug";
+    const result = scoreCommitMessage(msg, { aiStylePhrasing: 0.30 });
+    const explicitSignal = result.signals.find(s => s.signal === "explicitAiMention");
+    expect(explicitSignal?.weight).toBe(DEFAULT_COMMIT_WEIGHTS.explicitAiMention);
+  });
+});
+
+// ── DEFAULT_COMMIT_WEIGHTS and DEFAULT_THRESHOLDS exports ─────
+
+describe("exported defaults", () => {
+  it("exports DEFAULT_COMMIT_WEIGHTS with expected keys", () => {
+    expect(DEFAULT_COMMIT_WEIGHTS).toEqual({
+      aiStylePhrasing: 0.15,
+      conventionalVerboseBody: 0.05,
+      humanCasual: 0.20,
+      paragraphLength: 0.10,
+      explicitAiMention: 0.40,
+    });
+  });
+
+  it("exports DEFAULT_THRESHOLDS with expected keys", () => {
+    expect(DEFAULT_THRESHOLDS).toEqual({
+      humanMax: 0.30,
+      mixedMax: 0.50,
+      aiAssistedMax: 0.70,
+    });
   });
 });

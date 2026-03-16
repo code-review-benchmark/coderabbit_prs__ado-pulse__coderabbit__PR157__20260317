@@ -1,5 +1,7 @@
 import type {
   AiSmellsWeights,
+  AiCommitWeights,
+  AiClassificationThresholds,
   AiClassification,
   AiScoreResult,
   SignalResult,
@@ -25,12 +27,30 @@ const DEFAULT_WEIGHTS: AiSmellsWeights = {
 const CODE_WEIGHT = 0.65;
 const COMMIT_WEIGHT = 0.35;
 
+export const DEFAULT_COMMIT_WEIGHTS: AiCommitWeights = {
+  aiStylePhrasing: 0.15,
+  conventionalVerboseBody: 0.05,
+  humanCasual: 0.20,
+  paragraphLength: 0.10,
+  explicitAiMention: 0.40,
+};
+
+export const DEFAULT_THRESHOLDS: AiClassificationThresholds = {
+  humanMax: 0.30,
+  mixedMax: 0.50,
+  aiAssistedMax: 0.70,
+};
+
 // ── Classification ─────────────────────────────────────────────
 
-export function classify(score: number): AiClassification {
-  if (score < 0.30) return "Human";
-  if (score < 0.50) return "Mixed";
-  if (score < 0.70) return "AI-Assisted";
+export function classify(
+  score: number,
+  thresholds?: Partial<AiClassificationThresholds>,
+): AiClassification {
+  const t = { ...DEFAULT_THRESHOLDS, ...thresholds };
+  if (score < t.humanMax) return "Human";
+  if (score < t.mixedMax) return "Mixed";
+  if (score < t.aiAssistedMax) return "AI-Assisted";
   return "AI-Generated";
 }
 
@@ -219,35 +239,40 @@ export function detectPerfectMarkdown(lines: string[]): SignalResult {
 
 const AI_STYLE_RE = /^(Add|Implement|Update|Create|Refactor|Enhance|Introduce|Integrate|Configure|Initialize)\s+\w+.*\b(functionality|implementation|feature|module|component|service|handler|utility|helper|integration|configuration|infrastructure)\b/i;
 
-export function detectAiStylePhrasing(message: string): SignalResult {
+export function detectAiStylePhrasing(message: string, weight?: number): SignalResult {
+  const w = weight ?? DEFAULT_COMMIT_WEIGHTS.aiStylePhrasing;
   const firstLine = message.split("\n")[0];
   const fired = AI_STYLE_RE.test(firstLine);
-  return { signal: "aiStylePhrasing", fired, score: fired ? 0.15 : 0, weight: 0.15 };
+  return { signal: "aiStylePhrasing", fired, score: fired ? w : 0, weight: w };
 }
 
-export function detectConventionalVerboseBody(message: string): SignalResult {
+export function detectConventionalVerboseBody(message: string, weight?: number): SignalResult {
+  const w = weight ?? DEFAULT_COMMIT_WEIGHTS.conventionalVerboseBody;
   const bodyLines = message.split("\n").slice(1).filter(l => l.trim().length > 0);
   const fired = bodyLines.length >= 3;
-  return { signal: "conventionalVerboseBody", fired, score: fired ? 0.05 : 0, weight: 0.05 };
+  return { signal: "conventionalVerboseBody", fired, score: fired ? w : 0, weight: w };
 }
 
 const HUMAN_CASUAL_RE = /\b(wip|typo|oops|lol|wtf|damn|shit|fuck|hack|nit|fixup|squash|tmp|temp)\b|[^\w\s]{2,}/i;
 
-export function detectHumanCasual(message: string): SignalResult {
+export function detectHumanCasual(message: string, weight?: number): SignalResult {
+  const w = weight ?? DEFAULT_COMMIT_WEIGHTS.humanCasual;
   const fired = HUMAN_CASUAL_RE.test(message);
-  return { signal: "humanCasual", fired, score: fired ? -0.20 : 0, weight: 0.20 };
+  return { signal: "humanCasual", fired, score: fired ? -w : 0, weight: w };
 }
 
-export function detectParagraphLength(message: string): SignalResult {
+export function detectParagraphLength(message: string, weight?: number): SignalResult {
+  const w = weight ?? DEFAULT_COMMIT_WEIGHTS.paragraphLength;
   const fired = message.length > 200;
-  return { signal: "paragraphLength", fired, score: fired ? 0.10 : 0, weight: 0.10 };
+  return { signal: "paragraphLength", fired, score: fired ? w : 0, weight: w };
 }
 
 const EXPLICIT_AI_RE = /\b(copilot|claude|chatgpt|gpt-?4|cursor|ai[- ]generated|ai[- ]assisted|generated\s+by|co-authored-by:.*\b(copilot|claude|chatgpt|cursor|noreply@github\.com)\b)/i;
 
-export function detectExplicitAiMention(message: string): SignalResult {
+export function detectExplicitAiMention(message: string, weight?: number): SignalResult {
+  const w = weight ?? DEFAULT_COMMIT_WEIGHTS.explicitAiMention;
   const fired = EXPLICIT_AI_RE.test(message);
-  return { signal: "explicitAiMention", fired, score: fired ? 0.40 : 0, weight: 0.40 };
+  return { signal: "explicitAiMention", fired, score: fired ? w : 0, weight: w };
 }
 
 // ── Scoring functions ──────────────────────────────────────────
@@ -293,16 +318,17 @@ export function scoreCodePatterns(
 
 export function scoreCommitMessage(
   message: string,
+  commitWeights?: Partial<AiCommitWeights>,
 ): { score: number; signals: SignalResult[] } {
-  const detectors = [
-    detectAiStylePhrasing,
-    detectConventionalVerboseBody,
-    detectHumanCasual,
-    detectParagraphLength,
-    detectExplicitAiMention,
-  ];
+  const w = { ...DEFAULT_COMMIT_WEIGHTS, ...commitWeights };
 
-  const signals = detectors.map(d => d(message));
+  const signals = [
+    detectAiStylePhrasing(message, w.aiStylePhrasing),
+    detectConventionalVerboseBody(message, w.conventionalVerboseBody),
+    detectHumanCasual(message, w.humanCasual),
+    detectParagraphLength(message, w.paragraphLength),
+    detectExplicitAiMention(message, w.explicitAiMention),
+  ];
 
   let raw = 0;
   for (const s of signals) {
@@ -319,16 +345,18 @@ export function scoreAiLikelihoodSync(
   addedLines: string[],
   commitMessage: string,
   weights?: Partial<AiSmellsWeights>,
+  commitWeights?: Partial<AiCommitWeights>,
+  thresholds?: Partial<AiClassificationThresholds>,
 ): AiScoreResult {
   const code = scoreCodePatterns(addedLines, weights ?? {});
-  const commit = scoreCommitMessage(commitMessage);
+  const commit = scoreCommitMessage(commitMessage, commitWeights);
   const combined = CODE_WEIGHT * code.score + COMMIT_WEIGHT * commit.score;
 
   return {
     combined: Math.round(combined * 100) / 100,
     codeScore: Math.round(code.score * 100) / 100,
     commitScore: Math.round(commit.score * 100) / 100,
-    classification: classify(combined),
+    classification: classify(combined, thresholds),
     codeSignals: code.signals,
     commitSignals: commit.signals,
   };
@@ -339,7 +367,14 @@ export async function scoreAiLikelihood(
   commitMessage: string,
 ): Promise<AiScoreResult> {
   const settings = await readSettings();
-  return scoreAiLikelihoodSync(addedLines, commitMessage, settings.aiSmells);
+  const aiSmells = settings.aiSmells;
+  return scoreAiLikelihoodSync(
+    addedLines,
+    commitMessage,
+    aiSmells,
+    aiSmells?.commitWeights,
+    aiSmells?.thresholds,
+  );
 }
 
 export { DEFAULT_WEIGHTS };

@@ -5,6 +5,7 @@ import { MemberRolesSettings } from "./MemberRolesSettings";
 import { MemberAgencySettings } from "./MemberAgencySettings";
 import { TeamVisibilitySettings } from "./TeamVisibilitySettings";
 import { IntegrationsSettings } from "./IntegrationsSettings";
+import { AiDetectionSettings } from "@/components/AiDetectionSettings";
 
 interface SettingsPageProps {
   adoHeaders: Record<string, string>;
@@ -47,6 +48,10 @@ export function SettingsPage({
       <div className="my-8" />
 
       <IntegrationsSettings />
+
+      <div className="my-8" />
+
+      <AiDetectionSettings />
     </div>
   );
 }
