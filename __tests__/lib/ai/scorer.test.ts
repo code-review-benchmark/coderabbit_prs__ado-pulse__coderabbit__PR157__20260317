@@ -1,0 +1,454 @@
+import {
+  classify,
+  detectVerboseNaming,
+  detectFormalDocumentation,
+  detectHighCommentDensity,
+  detectGenericComments,
+  detectTemplatePatterns,
+  detectExcessiveErrorHandling,
+  detectPerfectFormatting,
+  detectModernOnlySyntax,
+  detectNoTodos,
+  detectLargeCodeDumps,
+  detectPerfectMarkdown,
+  detectAiStylePhrasing,
+  detectConventionalVerboseBody,
+  detectHumanCasual,
+  detectParagraphLength,
+  detectExplicitAiMention,
+  scoreCodePatterns,
+  scoreCommitMessage,
+  scoreAiLikelihoodSync,
+} from "@/lib/ai/scorer";
+
+// ── classify() boundary tests ──────────────────────────────────
+
+describe("classify", () => {
+  it("returns Human below 0.30", () => {
+    expect(classify(0)).toBe("Human");
+    expect(classify(0.15)).toBe("Human");
+    expect(classify(0.29)).toBe("Human");
+  });
+
+  it("returns Mixed at 0.30–0.49", () => {
+    expect(classify(0.30)).toBe("Mixed");
+    expect(classify(0.40)).toBe("Mixed");
+    expect(classify(0.49)).toBe("Mixed");
+  });
+
+  it("returns AI-Assisted at 0.50–0.69", () => {
+    expect(classify(0.50)).toBe("AI-Assisted");
+    expect(classify(0.60)).toBe("AI-Assisted");
+    expect(classify(0.69)).toBe("AI-Assisted");
+  });
+
+  it("returns AI-Generated at 0.70+", () => {
+    expect(classify(0.70)).toBe("AI-Generated");
+    expect(classify(0.85)).toBe("AI-Generated");
+    expect(classify(1.0)).toBe("AI-Generated");
+  });
+});
+
+// ── Code signal detectors ──────────────────────────────────────
+
+describe("detectVerboseNaming", () => {
+  it("fires when many identifiers exceed 12 chars", () => {
+    const lines = [
+      "const userAuthenticationService = getAuthenticationProvider();",
+      "const applicationConfigurationManager = createConfigManager();",
+      "const databaseConnectionPoolFactory = buildConnectionPool();",
+    ];
+    expect(detectVerboseNaming(lines).fired).toBe(true);
+  });
+
+  it("does not fire for short identifiers", () => {
+    const lines = ["const x = 1;", "let y = foo();", "const bar = baz;"];
+    expect(detectVerboseNaming(lines).fired).toBe(false);
+  });
+});
+
+describe("detectFormalDocumentation", () => {
+  it("fires on JSDoc param/returns blocks", () => {
+    const lines = [
+      "/**",
+      " * Calculate the sum of two numbers.",
+      " * @param a - First number",
+      " * @param b - Second number",
+      " * @returns The sum of a and b",
+      " */",
+      "function add(a: number, b: number) { return a + b; }",
+    ];
+    expect(detectFormalDocumentation(lines).fired).toBe(true);
+  });
+
+  it("does not fire on plain comments", () => {
+    const lines = ["// add two numbers", "function add(a, b) { return a + b; }"];
+    expect(detectFormalDocumentation(lines).fired).toBe(false);
+  });
+});
+
+describe("detectHighCommentDensity", () => {
+  it("fires when comments exceed 15% of lines", () => {
+    const lines = [
+      "// Setup",
+      "// Initialize",
+      "const x = 1;",
+      "// Configure",
+      "const y = 2;",
+      "// Validate",
+      "const z = 3;",
+      "// Process",
+      "return z;",
+      "// Done",
+    ];
+    expect(detectHighCommentDensity(lines).fired).toBe(true);
+  });
+
+  it("does not fire on code-heavy diffs", () => {
+    const lines = Array.from({ length: 20 }, (_, i) => `const v${i} = ${i};`);
+    lines.push("// one comment");
+    expect(detectHighCommentDensity(lines).fired).toBe(false);
+  });
+});
+
+describe("detectGenericComments", () => {
+  it("fires on restating-the-code comments", () => {
+    const lines = [
+      "// Set the value",
+      "value = 42;",
+      "// Handle error",
+      "catch(e) {}",
+      "// Get the user",
+      "const user = getUser();",
+      "// Check the status",
+      "if (status) {}",
+    ];
+    expect(detectGenericComments(lines).fired).toBe(true);
+  });
+
+  it("does not fire on descriptive comments", () => {
+    const lines = [
+      "// Workaround for Safari date parsing bug",
+      "const d = new Date(s.replace(/-/g, '/'));",
+    ];
+    expect(detectGenericComments(lines).fired).toBe(false);
+  });
+});
+
+describe("detectTemplatePatterns", () => {
+  it("fires when many lines share the same shape", () => {
+    const lines = Array.from({ length: 12 }, (_, i) =>
+      `export const field${i} = createField("field${i}", ${i});`
+    );
+    expect(detectTemplatePatterns(lines).fired).toBe(true);
+  });
+
+  it("does not fire on varied code", () => {
+    const lines = [
+      "const x = 1;",
+      "if (foo) bar();",
+      "return baz.map(fn);",
+      "throw new Error('oops');",
+    ];
+    expect(detectTemplatePatterns(lines).fired).toBe(false);
+  });
+});
+
+describe("detectExcessiveErrorHandling", () => {
+  it("fires on heavy try/catch and null checks", () => {
+    const lines = [
+      "try {",
+      "  const a = getData();",
+      "  if (a === null) throw new Error('null');",
+      "} catch (e) {",
+      "  handleError(e);",
+      "}",
+      "try {",
+      "  const b = getMore();",
+      "  if (b === undefined) return;",
+      "} catch (e2) {",
+      "  log(e2);",
+      "}",
+      "if (c !== null) {",
+      "  process(c);",
+      "}",
+    ];
+    expect(detectExcessiveErrorHandling(lines).fired).toBe(true);
+  });
+
+  it("does not fire on minimal error handling", () => {
+    const lines = Array.from({ length: 50 }, (_, i) => `const v${i} = ${i};`);
+    lines.push("try { risky(); } catch(e) { log(e); }");
+    expect(detectExcessiveErrorHandling(lines).fired).toBe(false);
+  });
+});
+
+describe("detectPerfectFormatting", () => {
+  it("fires on consistently indented code", () => {
+    const lines = [
+      "function foo() {",
+      "  const a = 1;",
+      "  if (a) {",
+      "    return a;",
+      "  }",
+      "  const b = 2;",
+      "  if (b) {",
+      "    return b;",
+      "  }",
+      "  return 0;",
+      "}",
+    ];
+    expect(detectPerfectFormatting(lines).fired).toBe(true);
+  });
+
+  it("does not fire on fewer than 10 lines", () => {
+    const lines = ["const a = 1;", "  const b = 2;"];
+    expect(detectPerfectFormatting(lines).fired).toBe(false);
+  });
+});
+
+describe("detectModernOnlySyntax", () => {
+  it("fires on all-modern JS", () => {
+    const lines = [
+      "const foo = () => {",
+      "  const bar = items?.length ?? 0;",
+      "  const baz = arr.map(x => x * 2);",
+      "  let count = 0;",
+      "  const result = doThing();",
+      "  return result;",
+    ];
+    expect(detectModernOnlySyntax(lines).fired).toBe(true);
+  });
+
+  it("does not fire when legacy syntax is present", () => {
+    const lines = [
+      "var foo = function() {",
+      "  const bar = 1;",
+      "  const baz = 2;",
+      "  let x = 3;",
+      "  const y = 4;",
+      "  return y;",
+    ];
+    expect(detectModernOnlySyntax(lines).fired).toBe(false);
+  });
+});
+
+describe("detectNoTodos", () => {
+  it("fires on >30 lines with no TODOs", () => {
+    const lines = Array.from({ length: 35 }, (_, i) => `const v${i} = ${i};`);
+    expect(detectNoTodos(lines).fired).toBe(true);
+  });
+
+  it("does not fire when TODO is present", () => {
+    const lines = Array.from({ length: 35 }, (_, i) => `const v${i} = ${i};`);
+    lines[10] = "// TODO: refactor this";
+    expect(detectNoTodos(lines).fired).toBe(false);
+  });
+
+  it("does not fire on small diffs", () => {
+    const lines = Array.from({ length: 10 }, (_, i) => `const v${i} = ${i};`);
+    expect(detectNoTodos(lines).fired).toBe(false);
+  });
+});
+
+describe("detectLargeCodeDumps", () => {
+  it("fires on >200 lines", () => {
+    const lines = Array.from({ length: 250 }, (_, i) => `line ${i}`);
+    expect(detectLargeCodeDumps(lines).fired).toBe(true);
+  });
+
+  it("does not fire on <=200 lines", () => {
+    const lines = Array.from({ length: 100 }, (_, i) => `line ${i}`);
+    expect(detectLargeCodeDumps(lines).fired).toBe(false);
+  });
+});
+
+describe("detectPerfectMarkdown", () => {
+  it("fires on markdown with tables and headers", () => {
+    const lines = [
+      "# API Reference",
+      "",
+      "## Endpoints",
+      "",
+      "### GET /users",
+      "",
+      "| Param | Type | Required |",
+      "| --- | --- | --- |",
+      "| id | string | yes |",
+      "| name | string | no |",
+      "",
+      "### POST /users",
+      "",
+      "| Param | Type | Required |",
+      "| --- | --- | --- |",
+      "| name | string | yes |",
+    ];
+    expect(detectPerfectMarkdown(lines).fired).toBe(true);
+  });
+
+  it("does not fire on plain code", () => {
+    const lines = ["const x = 1;", "const y = 2;", "return x + y;"];
+    expect(detectPerfectMarkdown(lines).fired).toBe(false);
+  });
+});
+
+// ── Commit message signal detectors ────────────────────────────
+
+describe("detectAiStylePhrasing", () => {
+  it("fires on AI-style commit messages", () => {
+    expect(detectAiStylePhrasing("Implement user authentication functionality").fired).toBe(true);
+    expect(detectAiStylePhrasing("Add error handling implementation").fired).toBe(true);
+  });
+
+  it("does not fire on human-style messages", () => {
+    expect(detectAiStylePhrasing("fix login bug").fired).toBe(false);
+    expect(detectAiStylePhrasing("wip auth").fired).toBe(false);
+  });
+});
+
+describe("detectConventionalVerboseBody", () => {
+  it("fires on multi-line body", () => {
+    const msg = "Add feature\n\nThis adds the feature.\nIt does X.\nAnd also Y.";
+    expect(detectConventionalVerboseBody(msg).fired).toBe(true);
+  });
+
+  it("does not fire on one-liner", () => {
+    expect(detectConventionalVerboseBody("fix typo").fired).toBe(false);
+  });
+});
+
+describe("detectHumanCasual", () => {
+  it("fires on casual language", () => {
+    expect(detectHumanCasual("wip: half done").fired).toBe(true);
+    expect(detectHumanCasual("oops forgot a file").fired).toBe(true);
+  });
+
+  it("does not fire on formal messages", () => {
+    expect(detectHumanCasual("Add user authentication service").fired).toBe(false);
+  });
+});
+
+describe("detectParagraphLength", () => {
+  it("fires on long commit messages", () => {
+    const msg = "A".repeat(201);
+    expect(detectParagraphLength(msg).fired).toBe(true);
+  });
+
+  it("does not fire on short messages", () => {
+    expect(detectParagraphLength("fix bug").fired).toBe(false);
+  });
+});
+
+describe("detectExplicitAiMention", () => {
+  it("fires on copilot/claude references", () => {
+    expect(detectExplicitAiMention("Co-authored-by: Copilot").fired).toBe(true);
+    expect(detectExplicitAiMention("Generated by Claude").fired).toBe(true);
+    expect(detectExplicitAiMention("AI-generated code").fired).toBe(true);
+  });
+
+  it("fires on co-authored-by with claude", () => {
+    expect(detectExplicitAiMention("Co-Authored-By: Claude <noreply@anthropic.com>").fired).toBe(true);
+  });
+
+  it("does not fire on normal messages", () => {
+    expect(detectExplicitAiMention("Add login page").fired).toBe(false);
+  });
+});
+
+// ── Integration: scoreCodePatterns / scoreCommitMessage ────────
+
+describe("scoreCodePatterns", () => {
+  it("returns 0 for empty input", () => {
+    const result = scoreCodePatterns([]);
+    expect(result.score).toBe(0);
+    expect(result.signals).toHaveLength(11);
+  });
+
+  it("returns higher score for AI-looking code", () => {
+    const aiCode = [
+      "/**",
+      " * Retrieves the authentication configuration for the specified environment.",
+      " * @param environmentIdentifier - The environment to configure",
+      " * @param configurationOptions - Additional configuration options",
+      " * @returns The authentication configuration object",
+      " */",
+      "// Initialize the authentication configuration manager",
+      "const authenticationConfigurationManager = createConfigurationManager();",
+      "// Set the default authentication provider",
+      "const defaultAuthenticationProvider = getAuthenticationProvider();",
+      "// Handle authentication errors",
+      "try {",
+      "  const authenticationResult = await authenticateUser();",
+      "  if (authenticationResult === null) {",
+      '    throw new Error("Authentication failed");',
+      "  }",
+      "} catch (authenticationError) {",
+      "  handleAuthenticationError(authenticationError);",
+      "}",
+    ];
+
+    const humanCode = ["const x = 1;", "// TODO: fix", "var old = fn();"];
+
+    const aiResult = scoreCodePatterns(aiCode);
+    const humanResult = scoreCodePatterns(humanCode);
+    expect(aiResult.score).toBeGreaterThan(humanResult.score);
+  });
+});
+
+describe("scoreCommitMessage", () => {
+  it("returns low score for human-style messages", () => {
+    const result = scoreCommitMessage("wip");
+    expect(result.score).toBe(0);
+  });
+
+  it("returns higher score for AI-style messages", () => {
+    const aiMsg = "Implement comprehensive error handling functionality\n\nThis commit adds robust error handling.\nAll edge cases are covered.\nTests have been updated.";
+    const humanMsg = "fix login bug";
+
+    const aiResult = scoreCommitMessage(aiMsg);
+    const humanResult = scoreCommitMessage(humanMsg);
+    expect(aiResult.score).toBeGreaterThan(humanResult.score);
+  });
+
+  it("returns high score for explicit AI mention", () => {
+    const result = scoreCommitMessage("Add feature\n\nCo-authored-by: Copilot");
+    expect(result.score).toBeGreaterThanOrEqual(0.40);
+  });
+});
+
+// ── End-to-end: scoreAiLikelihoodSync ──────────────────────────
+
+describe("scoreAiLikelihoodSync", () => {
+  it("classifies obvious human code as Human or Mixed", () => {
+    const lines = ["const x = 1;", "// TODO: fix later", "var old = fn();"];
+    const result = scoreAiLikelihoodSync(lines, "wip");
+    expect(["Human", "Mixed"]).toContain(result.classification);
+    expect(result.combined).toBeLessThan(0.50);
+  });
+
+  it("classifies AI-heavy code + AI commit message higher", () => {
+    const lines = Array.from({ length: 250 }, (_, i) =>
+      `const variableNameThatIsVeryDescriptive${i} = getValue${i}();`
+    );
+    lines.unshift("/**", " * @param config - The configuration", " * @returns Result", " */");
+    const msg = "Implement comprehensive authentication functionality\n\nThis adds full auth.\nIncludes validation.\nError handling added.\n\nCo-authored-by: Copilot";
+
+    const result = scoreAiLikelihoodSync(lines, msg);
+    expect(result.combined).toBeGreaterThan(0.30);
+    expect(result.codeSignals.length).toBe(11);
+    expect(result.commitSignals.length).toBe(5);
+  });
+
+  it("accepts partial custom weights", () => {
+    const lines = Array.from({ length: 250 }, (_, i) => `line ${i}`);
+    const result = scoreAiLikelihoodSync(lines, "add stuff", { largeCodeDumps: 1.0 });
+    expect(result.codeScore).toBeGreaterThan(0);
+  });
+
+  it("combined score is weighted average of code and commit", () => {
+    const lines = ["const x = 1;"];
+    const result = scoreAiLikelihoodSync(lines, "fix bug");
+    const expected = 0.65 * result.codeScore + 0.35 * result.commitScore;
+    expect(result.combined).toBeCloseTo(expected, 1);
+  });
+});

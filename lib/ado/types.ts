@@ -1,3 +1,5 @@
+import type { AiSmellsWeights } from "../ai/types";
+
 export interface AdoConfig {
   org: string;
   project: string;
@@ -91,6 +93,7 @@ export interface SettingsData {
   memberProfiles?: { profiles: MemberProfile[] };
   teamVisibility?: { pinnedTeams: string[] };
   integrations?: { sevenPace?: SevenPaceIntegration; ado?: AdoIntegration };
+  aiSmells?: Partial<AiSmellsWeights>;
 }
 
 export interface RepoSummary {
