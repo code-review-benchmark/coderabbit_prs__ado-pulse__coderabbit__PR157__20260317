@@ -203,9 +203,30 @@ describe("detectPerfectFormatting", () => {
     expect(detectPerfectFormatting(lines).fired).toBe(true);
   });
 
-  it("does not fire on fewer than 10 lines", () => {
+  it("does not fire on fewer than 5 lines", () => {
     const lines = ["const a = 1;", "  const b = 2;"];
     expect(detectPerfectFormatting(lines).fired).toBe(false);
+  });
+
+  it("does not fire on exactly 4 lines", () => {
+    const lines = [
+      "function foo() {",
+      "  const a = 1;",
+      "  return a;",
+      "}",
+    ];
+    expect(detectPerfectFormatting(lines).fired).toBe(false);
+  });
+
+  it("fires on exactly 5 consistently indented lines", () => {
+    const lines = [
+      "function foo() {",
+      "  const a = 1;",
+      "  const b = 2;",
+      "  return a + b;",
+      "}",
+    ];
+    expect(detectPerfectFormatting(lines).fired).toBe(true);
   });
 });
 
@@ -236,20 +257,25 @@ describe("detectModernOnlySyntax", () => {
 });
 
 describe("detectNoTodos", () => {
-  it("fires on >30 lines with no TODOs", () => {
-    const lines = Array.from({ length: 35 }, (_, i) => `const v${i} = ${i};`);
+  it("fires on >15 lines with no TODOs", () => {
+    const lines = Array.from({ length: 20 }, (_, i) => `const v${i} = ${i};`);
     expect(detectNoTodos(lines).fired).toBe(true);
   });
 
   it("does not fire when TODO is present", () => {
-    const lines = Array.from({ length: 35 }, (_, i) => `const v${i} = ${i};`);
+    const lines = Array.from({ length: 20 }, (_, i) => `const v${i} = ${i};`);
     lines[10] = "// TODO: refactor this";
     expect(detectNoTodos(lines).fired).toBe(false);
   });
 
-  it("does not fire on small diffs", () => {
-    const lines = Array.from({ length: 10 }, (_, i) => `const v${i} = ${i};`);
+  it("does not fire on exactly 15 lines", () => {
+    const lines = Array.from({ length: 15 }, (_, i) => `const v${i} = ${i};`);
     expect(detectNoTodos(lines).fired).toBe(false);
+  });
+
+  it("fires on exactly 16 lines with no TODOs", () => {
+    const lines = Array.from({ length: 16 }, (_, i) => `const v${i} = ${i};`);
+    expect(detectNoTodos(lines).fired).toBe(true);
   });
 });
 
@@ -302,9 +328,30 @@ describe("detectAiStylePhrasing", () => {
     expect(detectAiStylePhrasing("Add error handling implementation").fired).toBe(true);
   });
 
+  it("fires on ticket-prefixed AI-style messages", () => {
+    expect(detectAiStylePhrasing("193798 Implement user authentication functionality").fired).toBe(true);
+    expect(detectAiStylePhrasing("12345: Add error handling implementation").fired).toBe(true);
+    expect(detectAiStylePhrasing("98765-Enhance logging infrastructure").fired).toBe(true);
+  });
+
+  it("fires on conventional-commit-prefixed AI-style messages", () => {
+    expect(detectAiStylePhrasing("feat: Implement user authentication functionality").fired).toBe(true);
+    expect(detectAiStylePhrasing("fix: Update error handling implementation").fired).toBe(true);
+  });
+
+  it("fires on scoped and breaking conventional-commit prefixes", () => {
+    expect(detectAiStylePhrasing("feat(auth): Implement user authentication functionality").fired).toBe(true);
+    expect(detectAiStylePhrasing("fix!: Update error handling implementation").fired).toBe(true);
+    expect(detectAiStylePhrasing("refactor(api)!: Enhance logging infrastructure").fired).toBe(true);
+  });
+
   it("does not fire on human-style messages", () => {
     expect(detectAiStylePhrasing("fix login bug").fired).toBe(false);
     expect(detectAiStylePhrasing("wip auth").fired).toBe(false);
+  });
+
+  it("does not fire on ticket-prefixed human-style messages", () => {
+    expect(detectAiStylePhrasing("193798 Fix Vervotech bad request for null/empty Room Name").fired).toBe(false);
   });
 });
 
@@ -448,10 +495,22 @@ describe("scoreAiLikelihoodSync", () => {
   });
 
   it("combined score is weighted average of code and commit", () => {
-    const lines = ["const x = 1;"];
-    const result = scoreAiLikelihoodSync(lines, "fix bug");
-    const expected = 0.65 * result.codeScore + 0.35 * result.commitScore;
-    expect(result.combined).toBeCloseTo(expected, 1);
+    const lines = [
+      "/**",
+      " * @param config - The configuration",
+      " * @returns Result",
+      " */",
+      "const authenticationConfigurationManager = createConfigurationManager();",
+      "const defaultAuthenticationProvider = getAuthenticationProvider();",
+    ];
+    const msg = "Implement authentication functionality";
+
+    const code = scoreCodePatterns(lines);
+    const commit = scoreCommitMessage(msg);
+    const result = scoreAiLikelihoodSync(lines, msg);
+    const expected = Math.round((0.85 * code.score + 0.15 * commit.score) * 100) / 100;
+
+    expect(result.combined).toBe(expected);
   });
 
   it("accepts custom commit weights", () => {

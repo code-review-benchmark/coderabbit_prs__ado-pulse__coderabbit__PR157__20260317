@@ -24,8 +24,8 @@ const DEFAULT_WEIGHTS: AiSmellsWeights = {
   perfectMarkdown: 0.07,
 };
 
-const CODE_WEIGHT = 0.65;
-const COMMIT_WEIGHT = 0.35;
+const CODE_WEIGHT = 0.85;
+const COMMIT_WEIGHT = 0.15;
 
 export const DEFAULT_COMMIT_WEIGHTS: AiCommitWeights = {
   aiStylePhrasing: 0.15,
@@ -157,7 +157,7 @@ export function detectExcessiveErrorHandling(lines: string[]): SignalResult {
 
 export function detectPerfectFormatting(lines: string[]): SignalResult {
   const weight = DEFAULT_WEIGHTS.perfectFormatting;
-  if (lines.length < 10) return { signal: "perfectFormatting", fired: false, score: 0, weight };
+  if (lines.length < 5) return { signal: "perfectFormatting", fired: false, score: 0, weight };
 
   const indentSizes: number[] = [];
   for (const line of lines) {
@@ -205,7 +205,7 @@ const TODO_RE = /\b(TODO|FIXME|HACK|XXX|WORKAROUND)\b/;
 
 export function detectNoTodos(lines: string[]): SignalResult {
   const weight = DEFAULT_WEIGHTS.noTodos;
-  if (lines.length <= 30) return { signal: "noTodos", fired: false, score: 0, weight };
+  if (lines.length <= 15) return { signal: "noTodos", fired: false, score: 0, weight };
 
   const hasTodo = lines.some(l => TODO_RE.test(l));
   const fired = !hasTodo;
@@ -237,7 +237,7 @@ export function detectPerfectMarkdown(lines: string[]): SignalResult {
 
 // ── Commit message signal detectors ────────────────────────────
 
-const AI_STYLE_RE = /^(Add|Implement|Update|Create|Refactor|Enhance|Introduce|Integrate|Configure|Initialize)\s+\w+.*\b(functionality|implementation|feature|module|component|service|handler|utility|helper|integration|configuration|infrastructure)\b/i;
+const AI_STYLE_RE = /^(\d+[\s:\-]*)?(?:(?:feat|fix|chore|refactor|docs|style|test|ci|build|perf)(?:\([^)]+\))?!?:\s*)?(Add|Implement|Update|Create|Refactor|Enhance|Introduce|Integrate|Configure|Initialize)\s+\w+.*\b(functionality|implementation|feature|module|component|service|handler|utility|helper|integration|configuration|infrastructure)\b/i;
 
 export function detectAiStylePhrasing(message: string, weight?: number): SignalResult {
   const w = weight ?? DEFAULT_COMMIT_WEIGHTS.aiStylePhrasing;
