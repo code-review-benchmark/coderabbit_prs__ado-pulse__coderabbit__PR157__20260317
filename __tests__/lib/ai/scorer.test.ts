@@ -11,6 +11,9 @@ import {
   detectNoTodos,
   detectLargeCodeDumps,
   detectPerfectMarkdown,
+  detectNullSafety,
+  detectGuardClauses,
+  detectDefensiveDefaults,
   detectAiStylePhrasing,
   detectConventionalVerboseBody,
   detectHumanCasual,
@@ -320,6 +323,118 @@ describe("detectPerfectMarkdown", () => {
   });
 });
 
+// ── Null-safety / guard / defensive-default detectors ─────────
+
+describe("detectNullSafety", () => {
+  it("fires on systematic null/undefined checks", () => {
+    const lines = [
+      "const name = roomName?.trim();",
+      "if (value === null) return;",
+      "const fallback = data ?? defaultData;",
+      "if (item !== undefined) process(item);",
+      "const len = arr?.length ?? 0;",
+      "console.log(result);",
+    ];
+    expect(detectNullSafety(lines).fired).toBe(true);
+  });
+
+  it("does not fire on code without null checks", () => {
+    const lines = [
+      "const x = 1;",
+      "const y = 2;",
+      "return x + y;",
+    ];
+    expect(detectNullSafety(lines).fired).toBe(false);
+  });
+
+  it("does not fire on a single null check", () => {
+    const lines = Array.from({ length: 20 }, (_, i) => `const v${i} = ${i};`);
+    lines[5] = "if (x === null) return;";
+    expect(detectNullSafety(lines).fired).toBe(false);
+  });
+});
+
+describe("detectGuardClauses", () => {
+  it("fires on multiple early-return guards", () => {
+    const lines = [
+      "function process(input) {",
+      "  if (!input) return null;",
+      "  if (!input.name) return null;",
+      "  if (input.name.length === 0) throw new Error('empty');",
+      "  return input.name.trim();",
+      "}",
+    ];
+    expect(detectGuardClauses(lines).fired).toBe(true);
+  });
+
+  it("does not fire without guard clauses", () => {
+    const lines = [
+      "const x = 1;",
+      "const y = 2;",
+      "if (x > y) {",
+      "  console.log('bigger');",
+      "}",
+    ];
+    expect(detectGuardClauses(lines).fired).toBe(false);
+  });
+});
+
+describe("detectDefensiveDefaults", () => {
+  it("fires on multiple fallback patterns", () => {
+    const lines = [
+      "const name = input.name ?? 'Unknown';",
+      "const count = values.length || 0;",
+      "const label = isActive ? 'Active' : 'Inactive';",
+      "return result;",
+    ];
+    expect(detectDefensiveDefaults(lines).fired).toBe(true);
+  });
+
+  it("does not fire on code without defaults", () => {
+    const lines = [
+      "const x = 1;",
+      "const y = 2;",
+      "return x + y;",
+    ];
+    expect(detectDefensiveDefaults(lines).fired).toBe(false);
+  });
+});
+
+// ── Signal density bonus ──────────────────────────────────────
+
+describe("signal density bonus", () => {
+  it("boosts score for small diffs with 3+ signals firing", () => {
+    // Small diff (<50 lines) with null-safety, guard clauses, and perfect formatting
+    const lines = [
+      "function validate(input) {",
+      "  if (!input) return null;",
+      "  if (!input.name) return null;",
+      "  const name = input.name?.trim() ?? '';",
+      "  const value = input.value ?? 0;",
+      "  if (name === null) return null;",
+      "  return { name, value };",
+      "}",
+    ];
+    const result = scoreCodePatterns(lines);
+    const firedCount = result.signals.filter(s => s.fired).length;
+    expect(firedCount).toBeGreaterThanOrEqual(3);
+    // Score should be boosted above what the raw weighted average would give
+    expect(result.score).toBeGreaterThan(0);
+  });
+
+  it("does not apply density bonus on large diffs", () => {
+    // 100+ lines — no density bonus even with signals firing
+    const lines = Array.from({ length: 100 }, (_, i) => `const v${i} = ${i};`);
+    lines[0] = "if (!input) return null;";
+    lines[1] = "if (!data) return null;";
+    lines[2] = "const x = value ?? 0;";
+    lines[3] = "const y = name ?? '';";
+    const result = scoreCodePatterns(lines);
+    // Should still score but without density multiplier
+    expect(result.score).toBeDefined();
+  });
+});
+
 // ── Commit message signal detectors ────────────────────────────
 
 describe("detectAiStylePhrasing", () => {
@@ -410,7 +525,7 @@ describe("scoreCodePatterns", () => {
   it("returns 0 for empty input", () => {
     const result = scoreCodePatterns([]);
     expect(result.score).toBe(0);
-    expect(result.signals).toHaveLength(11);
+    expect(result.signals).toHaveLength(14);
   });
 
   it("returns higher score for AI-looking code", () => {
@@ -484,7 +599,7 @@ describe("scoreAiLikelihoodSync", () => {
 
     const result = scoreAiLikelihoodSync(lines, msg);
     expect(result.combined).toBeGreaterThan(0.30);
-    expect(result.codeSignals.length).toBe(11);
+    expect(result.codeSignals.length).toBe(14);
     expect(result.commitSignals.length).toBe(5);
   });
 

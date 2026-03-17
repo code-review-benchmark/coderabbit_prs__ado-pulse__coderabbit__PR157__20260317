@@ -36,8 +36,8 @@ describe("GET /api/settings/ai-detection", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     // Code weight defaults
-    expect(body.verboseNaming).toBe(0.12);
-    expect(body.formalDocumentation).toBe(0.15);
+    expect(body.verboseNaming).toBe(0.09);
+    expect(body.formalDocumentation).toBe(0.10);
     // Commit weight defaults
     expect(body.commitWeights.aiStylePhrasing).toBe(0.15);
     expect(body.commitWeights.explicitAiMention).toBe(0.40);
@@ -61,7 +61,7 @@ describe("GET /api/settings/ai-detection", () => {
     const res = await GET();
     const body = await res.json();
     expect(body.verboseNaming).toBe(0.25);
-    expect(body.formalDocumentation).toBe(0.15); // default
+    expect(body.formalDocumentation).toBe(0.10); // default
     expect(body.commitWeights.aiStylePhrasing).toBe(0.30);
     expect(body.commitWeights.explicitAiMention).toBe(0.40); // default
     expect(body.thresholds.humanMax).toBe(0.20);

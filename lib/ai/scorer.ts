@@ -11,17 +11,20 @@ import { readSettings } from "@/lib/settings";
 // ── Default weights ────────────────────────────────────────────
 
 const DEFAULT_WEIGHTS: AiSmellsWeights = {
-  verboseNaming: 0.12,
-  formalDocumentation: 0.15,
-  highCommentDensity: 0.10,
-  genericComments: 0.08,
-  templatePatterns: 0.12,
-  excessiveErrorHandling: 0.10,
-  perfectFormatting: 0.08,
+  verboseNaming: 0.09,
+  formalDocumentation: 0.10,
+  highCommentDensity: 0.07,
+  genericComments: 0.05,
+  templatePatterns: 0.09,
+  excessiveErrorHandling: 0.07,
+  perfectFormatting: 0.06,
   modernOnlySyntax: 0.05,
-  noTodos: 0.05,
-  largeCodeDumps: 0.08,
-  perfectMarkdown: 0.07,
+  noTodos: 0.04,
+  largeCodeDumps: 0.05,
+  perfectMarkdown: 0.05,
+  nullSafety: 0.10,
+  guardClauses: 0.10,
+  defensiveDefaults: 0.08,
 };
 
 const CODE_WEIGHT = 0.85;
@@ -235,6 +238,47 @@ export function detectPerfectMarkdown(lines: string[]): SignalResult {
   return { signal: "perfectMarkdown", fired, score: fired ? Math.min(ratio / 0.25, 1) : 0, weight };
 }
 
+// ── Null-safety / guard / defensive-default detectors ─────────
+
+const NULL_SAFETY_RE = /(\?\.|(\?\?)(?!=)|!==?\s*(null|undefined)|===?\s*(null|undefined)|\btypeof\s+\w+\s*[!=]==?\s*["']undefined["'])/;
+
+export function detectNullSafety(lines: string[]): SignalResult {
+  const weight = DEFAULT_WEIGHTS.nullSafety;
+  let nullSafeCount = 0;
+  for (const line of lines) {
+    if (NULL_SAFETY_RE.test(line)) nullSafeCount++;
+  }
+  const ratio = lines.length > 0 ? nullSafeCount / lines.length : 0;
+  const fired = nullSafeCount >= 2 && ratio > 0.08;
+  return { signal: "nullSafety", fired, score: fired ? Math.min(ratio / 0.20, 1) : 0, weight };
+}
+
+const GUARD_CLAUSE_RE = /^\s*if\s*\(.*\)\s*\{?\s*(return|throw|continue|break)\b/;
+
+export function detectGuardClauses(lines: string[]): SignalResult {
+  const weight = DEFAULT_WEIGHTS.guardClauses;
+  let guardCount = 0;
+  for (const line of lines) {
+    if (GUARD_CLAUSE_RE.test(line)) guardCount++;
+  }
+  const ratio = lines.length > 0 ? guardCount / lines.length : 0;
+  const fired = guardCount >= 2 && ratio > 0.05;
+  return { signal: "guardClauses", fired, score: fired ? Math.min(ratio / 0.15, 1) : 0, weight };
+}
+
+const DEFENSIVE_DEFAULT_RE = /(\?\?\s*['"`\d{\[(\w]|\|\|\s*['"`\d{\[(\w]|[=:]\s*\w+\s*\?\s*\w+\s*:\s*['"`\d{\[(\w])/;
+
+export function detectDefensiveDefaults(lines: string[]): SignalResult {
+  const weight = DEFAULT_WEIGHTS.defensiveDefaults;
+  let defaultCount = 0;
+  for (const line of lines) {
+    if (DEFENSIVE_DEFAULT_RE.test(line)) defaultCount++;
+  }
+  const ratio = lines.length > 0 ? defaultCount / lines.length : 0;
+  const fired = defaultCount >= 2 && ratio > 0.08;
+  return { signal: "defensiveDefaults", fired, score: fired ? Math.min(ratio / 0.20, 1) : 0, weight };
+}
+
 // ── Commit message signal detectors ────────────────────────────
 
 const AI_STYLE_RE = /^(\d+[\s:\-]*)?(?:(?:feat|fix|chore|refactor|docs|style|test|ci|build|perf)(?:\([^)]+\))?!?:\s*)?(Add|Implement|Update|Create|Refactor|Enhance|Introduce|Integrate|Configure|Initialize)\s+\w+.*\b(functionality|implementation|feature|module|component|service|handler|utility|helper|integration|configuration|infrastructure)\b/i;
@@ -294,6 +338,9 @@ export function scoreCodePatterns(
     detectNoTodos,
     detectLargeCodeDumps,
     detectPerfectMarkdown,
+    detectNullSafety,
+    detectGuardClauses,
+    detectDefensiveDefaults,
   ];
 
   const signals = detectors.map(d => {
@@ -312,7 +359,17 @@ export function scoreCodePatterns(
     totalWeight += s.weight;
   }
 
-  const score = totalWeight > 0 ? Math.min(weightedSum / totalWeight, 1) : 0;
+  let score = totalWeight > 0 ? Math.min(weightedSum / totalWeight, 1) : 0;
+
+  // Signal density bonus: small diffs with multiple signals firing are
+  // proportionally more suspicious, but the weighted average dilutes the
+  // score because many signals can't fire on small code
+  const firedCount = signals.filter(s => s.fired).length;
+  if (lines.length < 50 && lines.length > 0 && firedCount >= 3) {
+    const density = firedCount / signals.length;
+    score = Math.min(score * (1 + density), 1);
+  }
+
   return { score, signals };
 }
 
