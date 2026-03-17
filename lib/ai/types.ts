@@ -1,5 +1,4 @@
 export interface AiSmellsWeights {
-  // Code signals (0.65 total weight)
   verboseNaming: number;
   formalDocumentation: number;
   highCommentDensity: number;
@@ -11,6 +10,9 @@ export interface AiSmellsWeights {
   noTodos: number;
   largeCodeDumps: number;
   perfectMarkdown: number;
+  nullSafety: number;
+  guardClauses: number;
+  defensiveDefaults: number;
 }
 
 export interface SignalResult {
