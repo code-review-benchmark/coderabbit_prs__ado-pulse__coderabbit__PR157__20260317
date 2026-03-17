@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { AiDeveloperTable } from "@/components/AiDeveloperTable";
 import type { MemberAiData } from "@/components/CodeInsightsTab";
@@ -54,5 +54,29 @@ describe("AiDeveloperTable", () => {
   it("renders empty state when no members", () => {
     render(<AiDeveloperTable members={[]} teamName="Eng" periodLabel="14d" />);
     expect(screen.getByText("No developer data available")).toBeInTheDocument();
+  });
+
+  it("calls onSelectDeveloper with name when developer is clicked", () => {
+    const onSelect = jest.fn();
+    render(<AiDeveloperTable members={MEMBERS} teamName="Eng" periodLabel="14d" onSelectDeveloper={onSelect} />);
+    fireEvent.click(screen.getByText("Alice"));
+    expect(onSelect).toHaveBeenCalledWith("Alice");
+  });
+
+  it("calls onSelectDeveloper with null when selected developer is clicked again", () => {
+    const onSelect = jest.fn();
+    render(
+      <AiDeveloperTable members={MEMBERS} teamName="Eng" periodLabel="14d" selectedDeveloper="Alice" onSelectDeveloper={onSelect} />
+    );
+    fireEvent.click(screen.getByText("Alice"));
+    expect(onSelect).toHaveBeenCalledWith(null);
+  });
+
+  it("highlights selected developer row", () => {
+    render(
+      <AiDeveloperTable members={MEMBERS} teamName="Eng" periodLabel="14d" selectedDeveloper="Alice" />
+    );
+    const aliceRow = screen.getByText("Alice").closest("tr");
+    expect(aliceRow?.className).toContain("ring-1");
   });
 });

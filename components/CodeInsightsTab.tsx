@@ -76,27 +76,28 @@ export function CodeInsightsTab({ adoHeaders, selectedTeam, range }: CodeInsight
   const [commits, setCommits] = useState<CodeInsightsState<CommitAiData[]>>({
     data: null, loading: false, error: null,
   });
+  const [selectedDeveloper, setSelectedDeveloper] = useState<string | null>(null);
 
   const fetchIdRef = useRef(0);
+  const commitsFetchIdRef = useRef(0);
 
-  const fetchAll = useCallback(async (signal?: AbortSignal) => {
+  // Fetch team + members (does NOT depend on selectedDeveloper)
+  const fetchTeamAndMembers = useCallback(async (signal?: AbortSignal) => {
     if (!selectedTeam) return;
 
     const requestId = ++fetchIdRef.current;
     const fetchOpts = { headers: adoHeaders, cache: "no-store" as RequestCache, signal };
     const params = `team=${encodeURIComponent(selectedTeam)}&range=${encodeURIComponent(range)}`;
 
-    // Reset states
     setTeam({ data: null, loading: true, error: null });
     setMembers({ data: null, loading: true, error: null });
-    setCommits({ data: null, loading: true, error: null });
 
-    // Fire all three in parallel
     const teamPromise = fetch(`/api/ai-scores/team?${params}`, fetchOpts);
     const membersPromise = fetch(`/api/ai-scores/members?${params}`, fetchOpts);
-    const commitsPromise = fetch(`/api/ai-scores/commits?${params}`, fetchOpts);
 
-    // Team summary (primary)
+    // Ensure both promises are always observed to avoid unhandled rejections
+    membersPromise.catch(() => {});
+
     try {
       const res = await teamPromise;
       if (fetchIdRef.current !== requestId) return;
@@ -105,6 +106,7 @@ export function CodeInsightsTab({ adoHeaders, selectedTeam, range }: CodeInsight
         throw new Error(body.error || `API error: ${res.status}`);
       }
       const json = await res.json();
+      if (fetchIdRef.current !== requestId || signal?.aborted) return;
       setTeam({ data: json, loading: false, error: null });
     } catch (err) {
       if (signal?.aborted) return;
@@ -112,7 +114,6 @@ export function CodeInsightsTab({ adoHeaders, selectedTeam, range }: CodeInsight
       setTeam({ data: null, loading: false, error: err instanceof Error ? err.message : "Failed to load team summary" });
     }
 
-    // Members (secondary)
     try {
       const res = await membersPromise;
       if (fetchIdRef.current !== requestId) return;
@@ -121,35 +122,59 @@ export function CodeInsightsTab({ adoHeaders, selectedTeam, range }: CodeInsight
         throw new Error(body.error || `API error: ${res.status}`);
       }
       const json = await res.json();
+      if (fetchIdRef.current !== requestId || signal?.aborted) return;
       setMembers({ data: json.members ?? json, loading: false, error: null });
     } catch (err) {
       if (signal?.aborted) return;
       if (fetchIdRef.current !== requestId) return;
       setMembers({ data: null, loading: false, error: err instanceof Error ? err.message : "Failed to load members" });
     }
+  }, [selectedTeam, range, adoHeaders]);
 
-    // Commits (secondary)
+  // Fetch commits (depends on selectedDeveloper)
+  const fetchCommits = useCallback(async (signal?: AbortSignal) => {
+    if (!selectedTeam) return;
+
+    const requestId = ++commitsFetchIdRef.current;
+    const fetchOpts = { headers: adoHeaders, cache: "no-store" as RequestCache, signal };
+    let params = `team=${encodeURIComponent(selectedTeam)}&range=${encodeURIComponent(range)}`;
+    if (selectedDeveloper) {
+      params += `&author=${encodeURIComponent(selectedDeveloper)}`;
+    }
+
+    setCommits({ data: null, loading: true, error: null });
+
     try {
-      const res = await commitsPromise;
-      if (fetchIdRef.current !== requestId) return;
+      const res = await fetch(`/api/ai-scores/commits?${params}`, fetchOpts);
+      if (commitsFetchIdRef.current !== requestId) return;
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || `API error: ${res.status}`);
       }
       const json = await res.json();
+      if (commitsFetchIdRef.current !== requestId || signal?.aborted) return;
       setCommits({ data: json.commits ?? json, loading: false, error: null });
     } catch (err) {
       if (signal?.aborted) return;
-      if (fetchIdRef.current !== requestId) return;
+      if (commitsFetchIdRef.current !== requestId) return;
       setCommits({ data: null, loading: false, error: err instanceof Error ? err.message : "Failed to load commits" });
     }
-  }, [selectedTeam, range, adoHeaders]);
+  }, [selectedTeam, range, adoHeaders, selectedDeveloper]);
 
+  // Fetch team+members when team/range changes
   useEffect(() => {
     const controller = new AbortController();
-    fetchAll(controller.signal);
+    setSelectedDeveloper(null);
+    fetchTeamAndMembers(controller.signal);
     return () => controller.abort();
-  }, [fetchAll]);
+  }, [fetchTeamAndMembers]);
+
+  // Fetch commits when team/range/selectedDeveloper changes
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchCommits(controller.signal);
+    return () => controller.abort();
+  }, [fetchCommits]);
 
   const teamData = team.data;
 
@@ -192,7 +217,7 @@ export function CodeInsightsTab({ adoHeaders, selectedTeam, range }: CodeInsight
         <div className="bg-pulse-red-bg border border-red-200 rounded-lg p-4 mb-6">
           <p className="text-sm text-pulse-red">{primaryError}</p>
           <button
-            onClick={() => fetchAll()}
+            onClick={() => fetchTeamAndMembers()}
             className="mt-2 text-[12px] font-medium text-pulse-red hover:underline cursor-pointer"
           >
             Retry
@@ -232,6 +257,8 @@ export function CodeInsightsTab({ adoHeaders, selectedTeam, range }: CodeInsight
                 members={members.data}
                 teamName={teamData.team.name}
                 periodLabel={teamData.period.label}
+                selectedDeveloper={selectedDeveloper}
+                onSelectDeveloper={setSelectedDeveloper}
               />
             )}
 
@@ -247,7 +274,13 @@ export function CodeInsightsTab({ adoHeaders, selectedTeam, range }: CodeInsight
                 <p className="text-[13px] text-pulse-muted">Failed to load commit data.</p>
               </div>
             )}
-            {commits.data && <AiFlaggedCommitsTable commits={commits.data} />}
+            {commits.data && (
+              <AiFlaggedCommitsTable
+                commits={commits.data}
+                selectedAuthor={selectedDeveloper}
+                onClearAuthor={() => setSelectedDeveloper(null)}
+              />
+            )}
           </section>
         </>
       )}

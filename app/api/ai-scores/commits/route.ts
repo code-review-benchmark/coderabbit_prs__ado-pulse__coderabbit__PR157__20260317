@@ -14,6 +14,7 @@ export async function GET(request: NextRequest) {
     const { from, to, days, label } = resolveRange(range);
     const limitParam = parseInt(searchParams.get("limit") || "50", 10);
     const limit = Math.min(Math.max(isNaN(limitParam) ? 50 : limitParam, 1), 200);
+    const authorFilter = searchParams.get("author") || "";
 
     if (!teamName) {
       return NextResponse.json({ error: "No team specified" }, { status: 400 });
@@ -21,11 +22,19 @@ export async function GET(request: NextRequest) {
 
     const result = await orchestrateAiScoring(configOrError, teamName, from);
 
-    // Filter non-human commits, sort by score desc, take top N
-    const flaggedCommits = result.scoredCommits
-      .filter((c) => c.score.classification !== "Human")
+    // When filtering by author, return ALL their commits (including Human);
+    // otherwise filter non-human commits only (top AI-flagged view)
+    const filtered = authorFilter
+      ? result.scoredCommits.filter(
+          (c) => c.author.toLowerCase() === authorFilter.toLowerCase()
+        )
+      : result.scoredCommits.filter(
+          (c) => c.score.classification !== "Human"
+        );
+
+    const flaggedCommits = filtered
       .sort((a, b) => b.score.combined - a.score.combined)
-      .slice(0, limit)
+      .slice(0, authorFilter ? undefined : limit)
       .map((c) => ({
         commitId: c.commitId,
         repoName: c.repoName,

@@ -8,6 +8,8 @@ interface AiDeveloperTableProps {
   members: MemberAiData[];
   teamName: string;
   periodLabel: string;
+  selectedDeveloper?: string | null;
+  onSelectDeveloper?: (name: string | null) => void;
 }
 
 function classificationBadge(c: AiClassification): string {
@@ -26,7 +28,7 @@ function scoreColor(score: number): string {
   return "text-pulse-neutral";
 }
 
-export function AiDeveloperTable({ members, teamName, periodLabel }: AiDeveloperTableProps) {
+export function AiDeveloperTable({ members, teamName, periodLabel, selectedDeveloper, onSelectDeveloper }: AiDeveloperTableProps) {
   const sorted = [...members].sort((a, b) => b.aiScore - a.aiScore);
 
   return (
@@ -52,9 +54,20 @@ export function AiDeveloperTable({ members, teamName, periodLabel }: AiDeveloper
                 </td>
               </tr>
             )}
-            {sorted.map((m, idx) => (
-              <tr key={`${m.displayName}-${idx}`} className="border-b border-pulse-border last:border-0 hover:bg-pulse-hover transition-colors">
-                <td className="px-5 py-2.5 text-pulse-text font-medium">{m.displayName}</td>
+            {sorted.map((m, idx) => {
+              const isSelected = selectedDeveloper === m.displayName;
+              return (
+              <tr key={`${m.displayName}-${idx}`} className={`border-b border-pulse-border last:border-0 hover:bg-pulse-hover transition-colors ${isSelected ? "bg-pulse-hover ring-1 ring-pulse-accent" : ""}`}>
+                <td className="px-5 py-2.5 font-medium">
+                  <button
+                    type="button"
+                    className={`text-left hover:underline cursor-pointer ${isSelected ? "text-pulse-accent font-semibold" : "text-pulse-text"}`}
+                    onClick={() => onSelectDeveloper?.(isSelected ? null : m.displayName)}
+                    title={isSelected ? "Clear filter" : `Show all commits by ${m.displayName}`}
+                  >
+                    {m.displayName}
+                  </button>
+                </td>
                 <td className="px-5 py-2.5 text-right text-pulse-muted font-mono">{m.commits}</td>
                 <td className={`px-5 py-2.5 text-right font-mono font-medium ${scoreColor(m.aiScore)}`}>
                   {m.aiScore.toFixed(2)}
@@ -63,7 +76,8 @@ export function AiDeveloperTable({ members, teamName, periodLabel }: AiDeveloper
                   <span className={classificationBadge(m.classification)}>{m.classification}</span>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

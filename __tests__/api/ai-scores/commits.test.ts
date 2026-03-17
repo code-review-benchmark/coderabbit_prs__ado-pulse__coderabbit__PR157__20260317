@@ -160,4 +160,35 @@ describe("GET /api/ai-scores/commits", () => {
     // Falls back to default 50
     expect(body.commits).toBeDefined();
   });
+
+  it("returns all commits for author including Human when author filter is set", async () => {
+    mockOrchestrate.mockResolvedValue(
+      makeOrchestrateResult([
+        makeScoredCommit({ commitId: "c1", author: "Alice", score: { combined: 0.8, codeScore: 0.7, commitScore: 0.9, classification: "AI-Generated", codeSignals: [], commitSignals: [] } }),
+        makeScoredCommit({ commitId: "c2", author: "Alice", score: { combined: 0.1, codeScore: 0.05, commitScore: 0.15, classification: "Human", codeSignals: [], commitSignals: [] } }),
+        makeScoredCommit({ commitId: "c3", author: "Bob", score: { combined: 0.9, codeScore: 0.8, commitScore: 1.0, classification: "AI-Generated", codeSignals: [], commitSignals: [] } }),
+      ]),
+    );
+
+    const res = await GET(makeRequest({ team: "TeamA", author: "Alice" }));
+    const body = await res.json();
+
+    expect(body.commits).toHaveLength(2);
+    expect(body.commits.every((c: { author: string }) => c.author === "Alice")).toBe(true);
+    // Human commit should be included
+    expect(body.commits[1].classification).toBe("Human");
+  });
+
+  it("author filter is case-insensitive", async () => {
+    mockOrchestrate.mockResolvedValue(
+      makeOrchestrateResult([
+        makeScoredCommit({ commitId: "c1", author: "Alice" }),
+      ]),
+    );
+
+    const res = await GET(makeRequest({ team: "TeamA", author: "alice" }));
+    const body = await res.json();
+
+    expect(body.commits).toHaveLength(1);
+  });
 });
