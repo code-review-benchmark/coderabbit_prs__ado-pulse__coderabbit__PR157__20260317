@@ -76,12 +76,13 @@ export function AiFlaggedCommitsTable({ commits, selectedAuthor, onClearAuthor }
               <th className="px-5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wide text-pulse-muted">AI Score</th>
               <th className="px-5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wide text-pulse-muted">Classification</th>
               <th className="px-5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wide text-pulse-muted">Signals</th>
+              <th className="px-5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wide text-pulse-muted">Commit</th>
             </tr>
           </thead>
           <tbody>
             {displayCommits.length === 0 && (
               <tr>
-                <td colSpan={selectedAuthor ? 6 : 7} className="px-5 py-6 text-center text-pulse-dim text-[13px]">
+                <td colSpan={selectedAuthor ? 7 : 8} className="px-5 py-6 text-center text-pulse-dim text-[13px]">
                   {selectedAuthor ? `No commits found for ${selectedAuthor}` : "No flagged commits found"}
                 </td>
               </tr>
@@ -108,6 +109,17 @@ export function AiFlaggedCommitsTable({ commits, selectedAuthor, onClearAuthor }
                       <span key={s} className="signal-pill">{s}</span>
                     ))}
                   </div>
+                </td>
+                <td className="px-5 py-2.5 whitespace-nowrap">
+                  <a
+                    href={c.commitUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-pulse-accent hover:underline font-mono text-[12px]"
+                    title={c.commitId}
+                  >
+                    {c.commitId.slice(0, 7)}
+                  </a>
                 </td>
               </tr>
             ))}

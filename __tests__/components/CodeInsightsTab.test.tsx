@@ -36,7 +36,7 @@ const COMMITS_RESPONSE = {
   period: { days: 14, from: "2026-03-01T00:00:00.000Z", to: "2026-03-15T00:00:00.000Z", label: "last 14 days" },
   team: { name: "MyTeam" },
   commits: [
-    { commitId: "abc123", repoName: "api-service", author: "user1", message: "add feature", date: "2026-03-10", score: 0.85, classification: "AI-Generated", signals: ["verboseNaming", "formalDocumentation"] },
+    { commitId: "abc123", repoName: "api-service", author: "user1", message: "add feature", date: "2026-03-10", score: 0.85, classification: "AI-Generated", commitUrl: "https://dev.azure.com/org/proj/_git/api-service/commit/abc123", signals: ["verboseNaming", "formalDocumentation"] },
   ],
 };
 

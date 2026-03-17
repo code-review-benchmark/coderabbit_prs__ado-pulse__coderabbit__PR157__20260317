@@ -7,9 +7,9 @@ import { AiFlaggedCommitsTable } from "@/components/AiFlaggedCommitsTable";
 import type { CommitAiData } from "@/components/CodeInsightsTab";
 
 const COMMITS: CommitAiData[] = [
-  { commitId: "abc1", repoName: "api-svc", author: "Alice", message: "Add comprehensive error handling and validation across all endpoints", date: "2026-03-10T10:00:00Z", score: 0.92, classification: "AI-Generated", signals: ["verboseNaming", "formalDocumentation", "highCommentDensity"] },
-  { commitId: "abc2", repoName: "web-app", author: "Bob", message: "Fix login bug", date: "2026-03-09T08:00:00Z", score: 0.55, classification: "AI-Assisted", signals: ["templatePatterns"] },
-  { commitId: "abc3", repoName: "infra", author: "Carol", message: "Update config", date: "2026-03-08T09:00:00Z", score: 0.35, classification: "Mixed", signals: [] },
+  { commitId: "abc1def", repoName: "api-svc", author: "Alice", message: "Add comprehensive error handling and validation across all endpoints", date: "2026-03-10T10:00:00Z", score: 0.92, classification: "AI-Generated", commitUrl: "https://dev.azure.com/org/proj/_git/api-svc/commit/abc1def", signals: ["verboseNaming", "formalDocumentation", "highCommentDensity"] },
+  { commitId: "abc2def", repoName: "web-app", author: "Bob", message: "Fix login bug", date: "2026-03-09T08:00:00Z", score: 0.55, classification: "AI-Assisted", commitUrl: "https://dev.azure.com/org/proj/_git/web-app/commit/abc2def", signals: ["templatePatterns"] },
+  { commitId: "abc3def", repoName: "infra", author: "Carol", message: "Update config", date: "2026-03-08T09:00:00Z", score: 0.35, classification: "Mixed", commitUrl: "https://dev.azure.com/org/proj/_git/infra/commit/abc3def", signals: [] },
 ];
 
 describe("AiFlaggedCommitsTable", () => {
@@ -19,7 +19,7 @@ describe("AiFlaggedCommitsTable", () => {
     expect(screen.getByText(/top 15/)).toBeInTheDocument();
   });
 
-  it("renders 7 columns including Classification", () => {
+  it("renders 8 columns including Classification and Commit", () => {
     render(<AiFlaggedCommitsTable commits={COMMITS} />);
     expect(screen.getByText("Repo")).toBeInTheDocument();
     expect(screen.getByText("Date")).toBeInTheDocument();
@@ -28,6 +28,7 @@ describe("AiFlaggedCommitsTable", () => {
     expect(screen.getByText("AI Score")).toBeInTheDocument();
     expect(screen.getByText("Classification")).toBeInTheDocument();
     expect(screen.getByText("Signals")).toBeInTheDocument();
+    expect(screen.getByText("Commit")).toBeInTheDocument();
   });
 
   it("renders commit rows with data", () => {
@@ -61,13 +62,14 @@ describe("AiFlaggedCommitsTable", () => {
 
   it("limits to top 15 commits", () => {
     const manyCommits: CommitAiData[] = Array.from({ length: 20 }, (_, i) => ({
-      commitId: `c${i}`,
+      commitId: `c${i}abcdef`,
       repoName: "repo",
       author: "user",
       message: `commit ${i}`,
       date: "2026-03-10",
       score: 0.5 + i * 0.01,
       classification: "AI-Assisted" as const,
+      commitUrl: `https://dev.azure.com/org/proj/_git/repo/commit/c${i}abcdef`,
       signals: [],
     }));
 
@@ -85,13 +87,14 @@ describe("AiFlaggedCommitsTable", () => {
 
     it("shows all commits (no top-15 limit) when filtered by author", () => {
       const manyCommits: CommitAiData[] = Array.from({ length: 20 }, (_, i) => ({
-        commitId: `c${i}`,
+        commitId: `c${i}abcdef`,
         repoName: "repo",
         author: "Alice",
         message: `commit ${i}`,
         date: "2026-03-10",
         score: 0.1 + i * 0.01,
         classification: "Human" as const,
+        commitUrl: `https://dev.azure.com/org/proj/_git/repo/commit/c${i}abcdef`,
         signals: [],
       }));
 
@@ -129,5 +132,13 @@ describe("AiFlaggedCommitsTable", () => {
       render(<AiFlaggedCommitsTable commits={[]} selectedAuthor="Alice" />);
       expect(screen.getByText("No commits found for Alice")).toBeInTheDocument();
     });
+  });
+
+  it("renders commit links with short ID pointing to ADO", () => {
+    render(<AiFlaggedCommitsTable commits={COMMITS} />);
+    const link = screen.getByText("abc1def") as HTMLAnchorElement;
+    expect(link.tagName).toBe("A");
+    expect(link.href).toBe("https://dev.azure.com/org/proj/_git/api-svc/commit/abc1def");
+    expect(link.target).toBe("_blank");
   });
 });

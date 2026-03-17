@@ -57,6 +57,7 @@ export interface CommitAiData {
   date: string;
   score: number;
   classification: AiClassification;
+  commitUrl: string;
   signals: string[];
 }
 

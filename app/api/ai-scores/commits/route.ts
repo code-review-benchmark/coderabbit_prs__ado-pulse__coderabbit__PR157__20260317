@@ -32,6 +32,7 @@ export async function GET(request: NextRequest) {
           (c) => c.score.classification !== "Human"
         );
 
+    const { org, project } = configOrError;
     const flaggedCommits = filtered
       .sort((a, b) => b.score.combined - a.score.combined)
       .slice(0, authorFilter ? undefined : limit)
@@ -43,6 +44,7 @@ export async function GET(request: NextRequest) {
         date: c.date,
         score: c.score.combined,
         classification: c.score.classification,
+        commitUrl: `https://dev.azure.com/${encodeURIComponent(org)}/${encodeURIComponent(project)}/_git/${encodeURIComponent(c.repoName)}/commit/${c.commitId}`,
         signals: [
           ...c.score.codeSignals.filter((s) => s.fired).map((s) => s.signal),
           ...c.score.commitSignals.filter((s) => s.fired).map((s) => s.signal),

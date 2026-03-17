@@ -115,6 +115,19 @@ describe("GET /api/ai-scores/commits", () => {
     expect(body.commits[0].signals).toContain("explicitAiMention");
   });
 
+  it("includes commitUrl linking to ADO", async () => {
+    mockOrchestrate.mockResolvedValue(
+      makeOrchestrateResult([makeScoredCommit({ commitId: "abc123", repoName: "my-repo" })]),
+    );
+
+    const res = await GET(makeRequest({ team: "TeamA" }));
+    const body = await res.json();
+
+    expect(body.commits[0].commitUrl).toBe(
+      "https://dev.azure.com/test-org/test-project/_git/my-repo/commit/abc123"
+    );
+  });
+
   it("handles zero commits gracefully", async () => {
     mockOrchestrate.mockResolvedValue(makeOrchestrateResult([]));
 
